@@ -140,7 +140,7 @@ func TestWindow_PromptOfTheOtherAgentIsAnsweredInItsPane(t *testing.T) {
 func TestWindow_FolderIsTrustedFromThePage(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		cMute(b)
-		b.sessions.TrustFunc = func(context.Context, sessions.Place, string) (bool, error) { return true, nil }
+		b.sessions.TrustFunc = func(context.Context, sessions.Place, string, string) (bool, error) { return true, nil }
 		task := cGiven(b, "fix the lexer")
 		b.prompts[task.Pane] = screen.Prompt{Keys: &screen.Keys{Key: "trust1"}}
 		b.round()
@@ -192,7 +192,7 @@ func TestWindow_ClosedPromptBecomesAQuestionOnlyWhenItEndedTheTurn(t *testing.T)
 				time.Sleep(time.Second)
 				turn.Said, turn.SaidAt = "Both are ripe.", b.now()
 				if tt.unanswered == nil {
-					turn.Calls = []agent.Call{{ID: "c1", Name: "Bash", Input: map[string]any{"command": "make *all*\nnow"}}}
+					turn.Calls = []agent.Call{{ID: "c1", Command: "make *all*\nnow"}}
 				}
 				b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane, s.ActivePanes = statusBlocked, left, nil })
 				if tt.unanswered != nil {

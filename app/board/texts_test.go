@@ -160,7 +160,7 @@ func TestWindow_ReplyGoesOutUnchangedAndEmptiesItsBox(t *testing.T) {
 
 func TestWindow_TaskOfAnotherWindowIsOutOfReach(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		other, _, err := b.Store.Join(b.ctx(), store.Joining{Task: store.Task{Window: "other", Session: "S9", Pane: "P9", Conversation: "C9", Project: b.project, Title: "theirs"}, About: "theirs"})
+		other, _, err := b.Store.Join(b.ctx(), store.Joining{Task: store.Task{Window: "other", Agent: "claude", Session: "S9", Pane: "P9", Conversation: "C9", Project: b.project, Title: "theirs"}, About: "theirs"})
 		require.NoError(t, err)
 		require.ErrorIs(t, b.bSend(store.Draft{View: store.ViewTasks, Text: "go", Task: other.ID, Conversation: "C9"}), errNotListed)
 		_, err = b.Details(b.ctx(), other.ID)
@@ -242,7 +242,7 @@ func TestWindow_TextWaitsForTheHookThatStartsRightAfterATurn(t *testing.T) {
 		task := b.task("fix the lexer")
 		b.ends(task, "ok")
 		began := time.Now()
-		b.hooks.TakesFunc = func(pane string, _ agent.Turn) bool { return pane != task.Pane || time.Since(began) > time.Second }
+		b.coder.TakesFunc = func(pane string, _ agent.Turn) bool { return pane != task.Pane || time.Since(began) > time.Second }
 		require.NoError(t, b.bSend(b.bDraft(task.ID, "next")))
 		assert.Len(t, b.bMail(task.Session), 1)
 		assert.Less(t, time.Since(began), 2*time.Second)
@@ -255,12 +255,12 @@ func TestWindow_TextToATurnThatWasCutOffWakesItsSession(t *testing.T) {
 		turn := b.turns[b.talks[task.Pane]]
 		turn.State, turn.Ended, turn.Cut = agent.Stopped, b.now(), agent.Interrupted
 		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.ActivePanes = "", nil })
-		b.hooks.TakesFunc = func(pane string, _ agent.Turn) bool { return pane != task.Pane }
-		b.hooks.CutOffFunc = func(pane string, turn agent.Turn, typed float64) bool {
+		b.coder.TakesFunc = func(pane string, _ agent.Turn) bool { return pane != task.Pane }
+		b.coder.CutOffFunc = func(pane string, turn agent.Turn, typed float64) bool {
 			return pane == task.Pane && turn.State == agent.Stopped && typed > turn.Ended
 		}
 		woken := []string{}
-		b.hooks.DeliverFunc = func(pane string, wake bool) {
+		b.coder.NotifyFunc = func(pane string, wake bool) {
 			if wake {
 				woken = append(woken, pane)
 			}
@@ -322,10 +322,10 @@ func TestWindow_TextsWaitForASessionThatStarts(t *testing.T) {
 			<-go1
 			return b.open(ctx, o)
 		}
-		b.hooks.ListensFunc = func(string) bool { return listens }
-		b.hooks.TakesFunc = func(string, agent.Turn) bool { return listens }
+		b.coder.ListensFunc = func(string) bool { return listens }
+		b.coder.TakesFunc = func(string, agent.Turn) bool { return listens }
 		entry := b.bTyped("fix the lexer")
-		task, _, err := b.Store.Assign(b.ctx(), store.Assignment{Entry: entry, Part: 1, Task: store.Task{Window: b.id, Project: b.project, Title: "lexer"}, Words: "fix the lexer"})
+		task, _, err := b.Store.Assign(b.ctx(), store.Assignment{Entry: entry, Part: 1, Task: store.Task{Window: b.id, Agent: "claude", Project: b.project, Title: "lexer"}, Words: "fix the lexer"})
 		require.NoError(t, err)
 		require.NoError(t, b.Store.FinishEntry(b.ctx(), b.id, entry))
 		b.round()
@@ -397,7 +397,7 @@ func TestWindow_TextForASessionThatNeverStartedGoesWithTheNextOne(t *testing.T) 
 func bAssigned(b *bench, title, words string) int64 {
 	b.t.Helper()
 	entry := b.bTyped(words)
-	_, _, err := b.Store.Assign(b.ctx(), store.Assignment{Entry: entry, Part: 1, Task: store.Task{Window: b.id, Project: b.project, Title: title}, Words: words})
+	_, _, err := b.Store.Assign(b.ctx(), store.Assignment{Entry: entry, Part: 1, Task: store.Task{Window: b.id, Agent: "claude", Project: b.project, Title: title}, Words: words})
 	require.NoError(b.t, err)
 	return entry
 }
@@ -515,7 +515,7 @@ func TestWindow_OfferedTextForACompletedTaskWhoseSessionClosedGoesOnInANewOne(t 
 		mail := b.bMail(now.Session)
 		require.Len(t, mail, 1)
 		assert.Equal(t, "yes", mail[0].Text)
-		assert.Equal(t, b.Words.Continues(), mail[0].Brief)
+		assert.Equal(t, b.wordsFor("claude").Continues(), mail[0].Brief)
 	})
 }
 
@@ -535,7 +535,7 @@ func TestWindow_TextForAPausedTaskHasItGoOn(t *testing.T) {
 			opened := b.sessions.OpenCalls()
 			require.NotNil(t, opened[len(opened)-1].O.How)
 			got := slices.DeleteFunc(b.bMail(b.bTask(task.ID).Session), func(m store.Message) bool { return m.Kind == store.MailNotice })
-			assert.Equal(t, []string{b.Words.Resumed(), "use blue"}, bTexts(got))
+			assert.Equal(t, []string{b.wordsFor("claude").Resumed(), "use blue"}, bTexts(got))
 		}
 	})
 }

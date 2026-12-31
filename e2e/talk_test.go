@@ -263,7 +263,7 @@ func TestTalk_WhatIsWideScrollsInItsOwnBox(t *testing.T) {
 	h := newHub(t)
 	wide := "|" + strings.Repeat(" a_b |", 60) + "\n|" + strings.Repeat("---|", 60) + "\n|" + strings.Repeat(" 1 |", 60) + "\n\n```\n" + strings.Repeat("command ", 60) + "\n```"
 	p, one, _, _ := h.three()
-	h.writes(one, store.AuthorClaude, store.KindText, wide)
+	h.writes(one, store.AuthorSupervisor, store.KindText, wide)
 	h.answered("show me", wide)
 	for _, width := range []int{420, 1100} {
 		p.size(width, 700)
@@ -363,7 +363,7 @@ func TestTalk_ATallReplyIsFollowedToItsStartAlsoWithStepsAfterIt(t *testing.T) {
 		day  time.Time
 	}{{3, noon()}, {4, noon(1)}} {
 		p.scrollsTalk("end")
-		h.writes(one, store.AuthorClaude, store.KindText, "a tall one"+strings.Repeat("\n\nand more", 40))
+		h.writes(one, store.AuthorSupervisor, store.KindText, "a tall one"+strings.Repeat("\n\nand more", 40))
 		h.dated(step.day, h.lines(one)...)
 		plan(step.done)
 		p.until(fmt.Sprintf("document.querySelectorAll('#lines .step').length === %d", step.done))
@@ -426,7 +426,7 @@ func TestResult_AFinishedTaskTellsHowItRan(t *testing.T) {
 	p.until(rows + ".length > 0")
 	start := time.Unix(int64(began), 0).Format("15:04")
 	assert.Equal(t, []string{"Started by", "nightly, " + start, "Autopilot", "on, answered 3 questions, you answered 1", "Time", "48m of work, waited 1h 12m for you",
-		"Review", "revmux, 2 rounds", "PRs", "#8 a/b#9", "Claude", "Opus 5.6, high, on claude2, 47k tokens written"}, get[[]string](p, rows))
+		"Review", "revmux, 2 rounds", "PRs", "#8 a/b#9", "Agent", "Opus 5.6, high, on claude2, 47k tokens written"}, get[[]string](p, rows))
 	p.click("#to-done")
 	p.openTask("two")
 	p.until(rows + ".join() === " + quoted("Started by,you, "+start+",Time,1m, waits for you included"))
@@ -546,7 +546,7 @@ func TestTalk_ALinkShowsItsNameAndOpensBesideThePage(t *testing.T) {
 	h.claude("S1").run("stage", "reviewing", "[round 1]("+url+") and [docs](http://e.example.com/a) and [part](docs/a.md) and [blob](blob:http://127.0.0.1:1/x)")
 	p.openTask("one")
 	p.until("document.querySelector('#lines a') !== null")
-	assert.Equal(t, "round 1 and docs and part (docs/a.md) and blob (blob:http://127.0.0.1:1/x)", p.text("#lines .claude"))
+	assert.Equal(t, "round 1 and docs and part (docs/a.md) and blob (blob:http://127.0.0.1:1/x)", p.text("#lines .agent"))
 	assert.Equal(t, []string{"round 1 " + url + " _blank", "docs http://e.example.com/a _blank"}, p.each("#lines a", "[n.textContent, n.title, n.target].join(' ')"))
 	p.leadsAway(func() { p.click("#lines a >> text=docs") })
 	assert.Equal(t, "one", p.title())

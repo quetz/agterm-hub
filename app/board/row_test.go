@@ -68,10 +68,10 @@ func TestWindow_ADialogInTheSessionNeedsTheUser(t *testing.T) {
 		assert.Equal(t, []any{rowNeeds, right, "", "Its other agent waits for you"}, shown())
 
 		blocked(left)
-		b.aTurn(task).Calls = []agent.Call{{ID: "c", Name: "Bash", Input: map[string]any{"command": "make install"}}}
+		b.aTurn(task).Calls = []agent.Call{{ID: "c", Command: "make install"}}
 		assert.Equal(t, []any{rowNeeds, left, "c", "It wants to run: make install"}, shown())
 
-		b.aTurn(task).Calls = append(b.aTurn(task).Calls, agent.Call{ID: "d", Name: "Read"})
+		b.aTurn(task).Calls = append(b.aTurn(task).Calls, agent.Call{ID: "d"})
 		assert.Equal(t, []any{rowNeeds, left, "", screen.PermissionLine}, shown(), "nobody knows which of two calls asks")
 
 		b.prompts[task.Pane] = screen.Prompt{Keys: &screen.Keys{Key: "k", Ask: "Turn it on?"}}
@@ -125,8 +125,8 @@ func TestWindow_APromptOfTheOtherAgentIsReadWithItsOwnLog(t *testing.T) {
 		b.mu.Lock()
 		b.talks[s.Right.ID] = "other"
 		b.mu.Unlock()
-		b.hooks.CommandsFunc = func(conversation string) []screen.Command {
-			return []screen.Command{{At: map[string]float64{"other": 7, task.Conversation: 5}[conversation]}}
+		b.coder.PermissionsFunc = func(conversation string) []agent.Permission {
+			return []agent.Permission{{At: map[string]float64{"other": 7, task.Conversation: 5}[conversation]}}
 		}
 		var asked screen.Look
 		b.dialogs.KeysFunc = func(_ context.Context, look screen.Look) *screen.Keys {
@@ -215,7 +215,7 @@ func TestWindow_ADialogBelongsToTheTaskAtWork(t *testing.T) {
 		old := b.aAdded("PR #7", false)
 		b.aFinishes(old, store.Report{Text: "fixed"})
 		b.round()
-		task, _, err := b.Store.Join(b.ctx(), store.Joining{About: "PR #8", Task: store.Task{Window: b.id, Session: old.Session, Pane: old.Pane,
+		task, _, err := b.Store.Join(b.ctx(), store.Joining{About: "PR #8", Task: store.Task{Window: b.id, Agent: "claude", Session: old.Session, Pane: old.Pane,
 			Conversation: old.Conversation, Project: b.project, Title: "PR #8", Source: "flow"}})
 		require.NoError(t, err)
 		b.works(old)

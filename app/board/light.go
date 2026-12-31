@@ -240,7 +240,7 @@ func (w *Window) cleared(ctx context.Context, entry int64) (bool, error) {
 func (w *Window) supervisorState(ctx context.Context) (string, error) {
 	boss, l := w.supervisor(), w.last.Load().look
 	if boss.Conversation == "" {
-		asks, err := w.Sessions.Trust(ctx, w.place(), boss.Session)
+		asks, err := w.Sessions.Trust(ctx, w.place(), boss.Agent, boss.Session)
 		if err != nil {
 			return "", fmt.Errorf("look at the supervisor: %w", err)
 		}
@@ -253,7 +253,7 @@ func (w *Window) supervisorState(ctx context.Context) (string, error) {
 	if !ok {
 		return "", nil
 	}
-	turn, err := w.turn(s.conversation, false)
+	turn, err := w.turn(s.agent, s.conversation, false)
 	if err != nil {
 		return "", err
 	}
@@ -285,7 +285,7 @@ func (w *Window) succeeded(ctx context.Context, at work) (bool, error) {
 	if err != nil || e.State != store.StateSettled {
 		return false, err
 	}
-	answers, err := w.Store.Entries(ctx, w.id, store.Filter{ReplyTo: at.id, Authors: []string{store.AuthorClaude}, Context: store.KindAnswer})
+	answers, err := w.Store.Entries(ctx, w.id, store.Filter{ReplyTo: at.id, Authors: []string{store.AuthorSupervisor}, Context: store.KindAnswer})
 	if err != nil {
 		return false, fmt.Errorf("read the answers to a text: %w", err)
 	}
@@ -316,7 +316,7 @@ func (w *Window) looseEnds(ctx context.Context, rows []*Row) (bool, error) {
 			}
 		}
 		for _, e := range c.lines {
-			if e.View == store.ViewChat && e.Author == store.AuthorClaude && e.ID > newest {
+			if e.View == store.ViewChat && e.Author == store.AuthorSupervisor && e.ID > newest {
 				latest = append(latest, e)
 			}
 		}

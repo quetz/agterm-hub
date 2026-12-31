@@ -8,21 +8,28 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
+	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/screen"
 )
 
-// Typing tells whether the input box of an agent in the session holds a text of the user that he did not send.
+// Typing tells whether the input box of an agent in the session holds a text of the user that was not sent. Each pane is
+// read as that of the agent in it. One that nobody knows can be a wrapper around any of them, and is read too.
 func (s *Sessions) Typing(ctx context.Context, at Place, node agterm.Session) (bool, error) {
-	w, agy := s.at(at), nameOf(s.p.Settings().Agy)
-	box := screen.New(Terminal(w), nil, "")
+	set := s.p.Settings()
+	box := screen.New(Terminal(s.at(at)), nil, "")
 	for _, slot := range []string{agterm.Left, agterm.Right} {
-		name := program(node.Program(slot))
+		name := program(node, slot)
 		if name == "" {
 			continue
 		}
-		kind := screen.Claude
-		if name == agyName || name == agy {
+		kind, a := screen.Claude, s.p.Agents.Running(name)
+		switch {
+		case a != nil:
+			kind = screen.Named(a.Name())
+		case name == agyName || name == config.ProgramOf(set.Agy):
 			kind = screen.Agy
+		case name == codexName || name == config.ProgramOf(set.Codex):
+			kind = screen.Codex
 		}
 		typed, err := box.Typing(ctx, screen.Pane{Window: at.Window, Session: node.ID, Slot: slot, ID: node.PaneID(slot)}, kind)
 		if err != nil {
@@ -35,11 +42,11 @@ func (s *Sessions) Typing(ctx context.Context, at Place, node agterm.Session) (b
 	return false, nil
 }
 
-// Trust tells whether the Claude of a session asks whether to trust its folder.
-func (s *Sessions) Trust(ctx context.Context, at Place, session string) (bool, error) {
-	is, err := s.p.Agent.Readiness(ctx, paneOf{site: s.at(at), session: session})
+// Trust tells whether the agent of a session, by its name, asks whether to trust its folder.
+func (s *Sessions) Trust(ctx context.Context, at Place, with, session string) (bool, error) {
+	is, err := s.p.Agents.Of(with).Readiness(ctx, paneOf{site: s.at(at), session: session})
 	if err != nil {
-		return false, fmt.Errorf("look whether its Claude asks something: %w", err)
+		return false, fmt.Errorf("look whether its agent asks something: %w", err)
 	}
 	return is == agent.AsksTrust, nil
 }

@@ -11,15 +11,17 @@ import (
 	"strings"
 
 	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/claude/internal/hooks"
+	"github.com/umputun/agterm-hub/app/claude/internal/transcript"
 	"github.com/umputun/agterm-hub/app/config"
-	"github.com/umputun/agterm-hub/app/transcript"
+	"github.com/umputun/agterm-hub/app/words"
 )
 
 //go:generate moq -out mocks/hooks.go -pkg mocks -skip-ensure -fmt goimports . Hooks
 
 const logExt = ".jsonl"
 
-// Hooks is what the hooks of Claude Code told of a conversation.
+// Hooks is what the hooks of Claude Code told of the log of a conversation.
 type Hooks interface {
 	// Log is the file it is written to, "" when no hook named one.
 	Log(conversation string) string
@@ -27,29 +29,41 @@ type Hooks interface {
 	Asked(conversation string) *transcript.Asked
 }
 
+// labels tell the mail of the hub from what the user typed in a session.
+var labels = transcript.Labels{User: words.LabelTyped, Forward: []string{words.LabelForwarded, words.LabelForwardedOnce},
+	Brief: words.LabelAdded, Notice: words.LabelNotice, Other: []string{words.LabelHub, words.LabelAsk, words.LabelAskOnce}}
+
 // Params are what an Agent works with.
 type Params struct {
 	Settings func() config.Settings
-	Home     string            // the home folder of the user
-	Hooks    Hooks             // nil outside of the server, where every log is looked for
-	Labels   transcript.Labels // tell the mail of the hub from what the user typed
-	Reported *regexp.Regexp    // matches the command of a report to the hub, nil for none
+	Home     string         // the home folder of the user
+	Reported *regexp.Regexp // matches the command of a report to the hub, nil for none
+	Live     *Live          // nil outside of the server, where every log is looked for and nothing runs
 }
 
 // Agent is Claude Code on all accounts of the settings. It is safe for concurrent use.
 type Agent struct {
-	p    Params
-	logs *transcript.Reader
+	p      Params
+	logs   *transcript.Reader
+	hooks  Hooks         // nil without a server
+	broker *hooks.Broker // the same
 }
 
-// New makes an Agent.
-func New(p Params) *Agent { return &Agent{p: p, logs: transcript.New(p.Labels, p.Reported)} }
+// New makes an Agent. With Live it takes up what the last server knew of the running ones.
+func New(p Params) *Agent {
+	a := &Agent{p: p, logs: transcript.New(labels, p.Reported)}
+	if l := p.Live; l != nil {
+		a.broker = hooks.New(hooks.Params{Store: l.Store, Words: l.Words(a), Path: l.Path, Serves: l.Serves, Now: l.Now, After: l.After})
+		a.hooks = a.broker
+	}
+	return a
+}
 
 // Turn is the last turn of a conversation.
 func (a *Agent) Turn(conversation string, typed bool) (agent.Turn, error) {
 	look := transcript.Look{Typed: typed}
-	if a.p.Hooks != nil {
-		look.Asked = a.p.Hooks.Asked(conversation)
+	if a.hooks != nil {
+		look.Asked = a.hooks.Asked(conversation)
 	}
 	return a.logs.Turn(a.log(conversation), look) //nolint:wrapcheck // it says what it did
 }
@@ -106,8 +120,8 @@ func (a *Agent) Record(conversation string) string {
 	return path
 }
 
-// Accounts are those a log lies with, which alone can resume it.
-func (a *Agent) Accounts(conversation string) []string {
+// Launchers are those of the accounts a log lies with, which alone can resume it.
+func (a *Agent) Launchers(conversation string) []string {
 	path := a.log(conversation)
 	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
 		return nil
@@ -135,8 +149,8 @@ func (a *Agent) log(conversation string) string {
 	if conversation == "" {
 		return ""
 	}
-	if a.p.Hooks != nil {
-		if path := a.p.Hooks.Log(conversation); path != "" {
+	if a.hooks != nil {
+		if path := a.hooks.Log(conversation); path != "" {
 			return path
 		}
 	}

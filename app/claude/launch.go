@@ -1,14 +1,25 @@
 package claude
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
+	log "github.com/go-pkgz/lgr"
+
 	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/config"
+	"github.com/umputun/agterm-hub/app/store"
 )
+
+// Name is what the record and the settings call Claude Code.
+const Name = "claude"
+
+const errNoCommand = store.RefusedError("no command for Claude Code is set. Name the one that starts it in the settings of the hub, such as claude")
 
 const (
 	ownMode = "own" // the permission mode of the user's Claude settings
@@ -33,19 +44,115 @@ var (
 
 // Command is the command of an account, in the permission mode of the settings.
 func (a *Agent) Command(l agent.Launch) string {
-	res := l.Account
+	res := l.Launcher
 	if mode := a.p.Settings().PermissionMode; mode != "" && mode != ownMode {
 		res += " --permission-mode " + quoted(mode)
 	}
-	if l.Conversation != "" {
-		res += " --resume " + quoted(l.Conversation)
+	if l.ConversationID != "" {
+		res += " --resume " + quoted(l.ConversationID)
 	}
 	return res
 }
 
+// Name is what the record and the settings call Claude Code.
+func (a *Agent) Name() string { return Name }
+
+// Interactive tells whether a command is from a Claude in a terminal. Its subagents have the same entry point.
+func (a *Agent) Interactive(entrypoint string) bool { return entrypoint == "cli" }
+
+// Runs tells whether a program is claude, one of the commands of the settings, or that of the supervisor alone.
+func (a *Agent) Runs(program string) bool {
+	if program == "" {
+		return false
+	}
+	set := a.p.Settings()
+	_, ok := known(set.Accounts(a.p.Home), program)
+	return ok || program == config.ProgramOf(set.SupervisorCommand)
+}
+
+// known finds the account of a program. A plain claude can be the program behind any of them and counts as the first.
+func known(accounts []config.Account, program string) (config.Account, bool) {
+	if i := slices.IndexFunc(accounts, func(own config.Account) bool { return own.Name == program }); i >= 0 {
+		return accounts[i], true
+	}
+	if len(accounts) == 0 {
+		return config.Account{}, program == Name
+	}
+	return accounts[0], program == Name
+}
+
+// Launcher is the account of the program beside the new work, or the first one with room once the week of that is full.
+func (a *Agent) Launcher(ctx context.Context, program string, limits func(ctx context.Context) (agent.Limits, error)) (string, error) {
+	accounts := a.accounts()
+	if len(accounts) == 0 {
+		return "", errNoCommand
+	}
+	own, _ := known(accounts, program)
+	if limits == nil || len(accounts) == 1 {
+		return own.Line, nil
+	}
+	l, err := limits(ctx)
+	if err != nil {
+		log.Printf("[WARN] the limits cannot be read, a new session stays on %s: %v", own.Name, err)
+		return own.Line, nil
+	}
+	return withRoom(accounts, own, l).Line, nil
+}
+
+// withRoom goes by what is known. An account without a number counts as one with room, and is never switched to.
+func withRoom(accounts []config.Account, own config.Account, l agent.Limits) config.Account {
+	if l.Used[own.Name] < l.Full {
+		return own
+	}
+	for _, other := range accounts {
+		if percent, ok := l.Used[other.Name]; ok && percent < l.Full {
+			return other
+		}
+	}
+	return own
+}
+
+// Instead is the account that new tasks of a full one start on.
+func (a *Agent) Instead(l agent.Limits) map[string]string {
+	res, accounts := map[string]string{}, a.accounts()
+	for _, own := range accounts {
+		if other := withRoom(accounts, own, l); other.Name != own.Name {
+			res[own.Name] = other.Name
+		}
+	}
+	return res
+}
+
+// Again starts the same account anew.
+func (a *Agent) Again(program string) string {
+	accounts := a.accounts()
+	own, ok := known(accounts, program)
+	if !ok || len(accounts) == 0 {
+		return ""
+	}
+	return a.Command(agent.Launch{Launcher: own.Line})
+}
+
+// supervises is what starts the supervisor: its own command, else on the account it had, else with the first one.
+func (a *Agent) supervises(had string) (string, error) {
+	accounts := a.accounts()
+	if len(accounts) == 0 {
+		return "", errNoCommand
+	}
+	line := accounts[0].Line
+	if slices.ContainsFunc(accounts, func(own config.Account) bool { return own.Line == had }) {
+		line = had
+	}
+	return cmp.Or(a.p.Settings().SupervisorCommand, line), nil
+}
+
 // Supervisor has the model and the effort of the settings. As project instructions its rules stay over a compaction, and
 // the settings in its folder hold however that Claude is started again.
-func (a *Agent) Supervisor(account string, b agent.Brief) (agent.Supervisor, error) {
+func (a *Agent) Supervisor(had string, b agent.Brief) (agent.Supervisor, error) {
+	line, err := a.supervises(had)
+	if err != nil {
+		return agent.Supervisor{}, err
+	}
 	settings, err := json.MarshalIndent(map[string]any{
 		"env": map[string]string{"AGTERM_STATUS_WRAPPER": noStatus},
 		// it looks into projects outside its own folder. What goes out, such as WebFetch, still asks: it reads strangers' words
@@ -54,7 +161,7 @@ func (a *Agent) Supervisor(account string, b agent.Brief) (agent.Supervisor, err
 	if err != nil {
 		return agent.Supervisor{}, fmt.Errorf("make the settings of the supervisor: %w", err)
 	}
-	return agent.Supervisor{Command: a.supervise(account), Files: map[string]string{"CLAUDE.md": b.Rules, ".claude/agents/chat.md": b.Chats,
+	return agent.Supervisor{Command: a.supervise(line), Files: map[string]string{"CLAUDE.md": b.Rules, ".claude/agents/chat.md": definition(b.Chats),
 		".claude/settings.json": string(settings) + "\n"}}, nil
 }
 

@@ -49,7 +49,7 @@ func (b *bench) bEntry(id int64) store.Entry {
 func (b *bench) bSaid(kind, text string, about int64) {
 	b.t.Helper()
 	e := b.bEntry(about)
-	_, err := b.Store.Add(b.ctx(), store.Entry{Window: b.id, View: e.View, Chat: e.Chat, Author: store.AuthorClaude, Kind: store.KindText, Text: text, Context: kind, ReplyTo: about, State: store.StateSettled}, nil)
+	_, err := b.Store.Add(b.ctx(), store.Entry{Window: b.id, View: e.View, Chat: e.Chat, Author: store.AuthorSupervisor, Kind: store.KindText, Text: text, Context: kind, ReplyTo: about, State: store.StateSettled}, nil)
 	require.NoError(b.t, err)
 }
 
@@ -73,7 +73,7 @@ func TestWindow_SupervisorIsToldTwiceThenTheTextGoesBack(t *testing.T) {
 			b.round()
 			assert.Empty(t, b.bMail(b.hub), "it is at work on it")
 			if some {
-				_, _, err := b.Store.Assign(b.ctx(), store.Assignment{Entry: entry, Part: 1, Task: store.Task{Window: b.id, Project: b.project, Title: "the page"}, Words: "fix the page"})
+				_, _, err := b.Store.Assign(b.ctx(), store.Assignment{Entry: entry, Part: 1, Task: store.Task{Window: b.id, Agent: "claude", Project: b.project, Title: "the page"}, Words: "fix the page"})
 				require.NoError(t, err)
 			}
 			b.bBossReads()
@@ -225,7 +225,7 @@ func TestWindow_QuestionIsNotToldAgainWhileASubagentWorksOnIt(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		_, chat := b.bAsks("what is open?", 0)
 		status := statusActive
-		b.hooks.StatusFunc = func(string) string { return status }
+		b.coder.StatusFunc = func(string) string { return status }
 		b.bBossReads()
 		b.after(time.Hour)
 		assert.Empty(t, b.bMail(b.hub))
@@ -432,7 +432,7 @@ func TestWindow_TextInTasksIsToldAgainWhileASubagentWorksForAChat(t *testing.T) 
 	inWindow(t, func(b *bench) {
 		b.bAsks("what is open?", 0)
 		entry := b.bTyped("fix the lexer")
-		b.hooks.StatusFunc = func(string) string { return statusActive }
+		b.coder.StatusFunc = func(string) string { return statusActive }
 		b.bBossReads()
 		b.round()
 		mail := b.bMail(b.hub)

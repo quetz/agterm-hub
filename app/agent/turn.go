@@ -1,5 +1,10 @@
 package agent
 
+import "errors"
+
+// ErrNotHeld is an answer to a question that does not wait any more: it was answered in its session, or that ended.
+var ErrNotHeld = errors.New("the question is not open here any more")
+
 // State is where the last turn of a conversation stands.
 type State string
 
@@ -62,17 +67,22 @@ type Text struct {
 	Page bool // it came from the page, not from the session's own box
 }
 
-// Call is a tool call.
+// Call is a call that has no result yet.
 type Call struct {
-	ID    string
-	Name  string
-	Input map[string]any // long texts are cut, but for a command
+	ID      string
+	Command string // of a shell call, "" for any other
+	// About is a sentence for a prompt about this call whose screen does not tell what asks, "" when there is none
+	About string
+	// Asks is the only question About belongs to, "" for any
+	Asks string
 }
 
-// Command is the command of a shell call, "" for any other.
-func (c Call) Command() string {
-	res, _ := c.Input["command"].(string)
-	return res
+// Shell is the one shell command a turn waits with, false when it cannot be told which call asks.
+func (t Turn) Shell() (Call, bool) {
+	if len(t.Calls) != 1 || t.Calls[0].Command == "" {
+		return Call{}, false
+	}
+	return t.Calls[0], true
 }
 
 // Ask is an open question dialog.
@@ -94,4 +104,18 @@ type Question struct {
 type Option struct {
 	Label string `json:"label"`
 	About string `json:"description"`
+}
+
+// Pending is a question dialog that can be answered from here while it stays usable in its terminal.
+type Pending struct {
+	ID        string // stays as it is for as long as the question waits
+	Call      string // the id of its call as in Ask, "" until the agent told of it
+	At        float64
+	Questions []Question
+}
+
+// Answer is what the user picked for one question: options by their place from 0, words of their own, or both.
+type Answer struct {
+	Choices []int
+	Text    string
 }

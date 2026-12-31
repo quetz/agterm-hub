@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,7 +18,6 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/ctl"
-	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/hub"
 	"github.com/umputun/agterm-hub/app/setup"
 	"github.com/umputun/agterm-hub/app/store"
@@ -118,22 +118,24 @@ func TestRun_NoCommandOfTheHubWaitsForAPermission(t *testing.T) {
 	for name, value := range map[string]string{"AGTERM_WINDOW_ID": "W1", "AGTERM_SESSION_ID": "S1", "AGTERM_PANE_ID": "P1", "CLAUDE_CODE_ENTRYPOINT": "cli"} {
 		t.Setenv(name, value)
 	}
-	at, err := placeFrom(os.Getenv)
+	at, err := placeFrom("claude", os.Getenv)
 	require.NoError(t, err)
-	for _, line := range []string{"stage planning x", "look", "start 1 1 app x y", "tasks lexer", "task 7", "approval R1", "add x", "stop", "setup --yes"} {
+	for _, line := range []string{"stage planning x", "look", "start 1 1 app x y", "tasks lexer", "task 7", "approval R1", "add x", "stop", "setup --yes",
+		"--caller claude stage planning x", "--caller claude stop", "--caller robot stage planning x", "--caller claude --caller claude look"} {
 		payload, err := json.Marshal(map[string]any{"hook_event_name": "PreToolUse", "session_id": "C1", "tool_name": "Bash",
 			"tool_input": map[string]string{"command": at.program + " " + line}})
 		require.NoError(t, err)
-		code, out, failed := do(t, string(payload), "hook", hooks.Tool)
+		code, out, failed := do(t, string(payload), "hook", "tool")
 		assert.Zero(t, code, failed)
-		assert.Equal(t, line != "stop" && line != "setup --yes", strings.Contains(out, `"permissionDecision":"allow"`), line)
+		allowed := !slices.Contains([]string{"stop", "setup --yes", "--caller claude stop", "--caller robot stage planning x", "--caller claude --caller claude look"}, line)
+		assert.Equal(t, allowed, strings.Contains(out, `"permissionDecision":"allow"`), line)
 	}
 }
 
 func TestPlace_NamesTheListsThereAreNot(t *testing.T) {
 	clean(t)
 	t.Setenv("PATH", t.TempDir())
-	at, err := placeFrom(os.Getenv)
+	at, err := placeFrom("claude", os.Getenv)
 	require.NoError(t, err)
 	res, err := at.lists(t.Context())
 	require.NoError(t, err)
@@ -143,7 +145,7 @@ func TestPlace_NamesTheListsThereAreNot(t *testing.T) {
 	res, err = at.lists(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, []setup.Check{{Name: "List of github.com", State: setup.Warn, Found: "The gh command is not installed",
-		Do: "The page has no tab for it without that."}}, res)
+		Changes: []setup.Change{{Kind: setup.Manual, About: "The page has no tab for it without that."}}}}, res)
 }
 
 func TestRun_ExportsWhatIsBuiltIn(t *testing.T) {
@@ -272,14 +274,14 @@ func TestServer_GoesOnAsANewerReleaseInTheSameProcess(t *testing.T) {
 func TestPlaceFrom_TakesTheSessionFromAgterm(t *testing.T) {
 	env := map[string]string{"AGTERM_WINDOW_ID": "W1", "AGTERM_SESSION_ID": "S1", "AGTERM_PANE_ID": "P1", "AGTERM_PANE": "left", "AGTERM_SOCKET": "/a",
 		"CLAUDE_CODE_SESSION_ID": "C1", "CLAUDE_CODE_ENTRYPOINT": "cli", "AGTERM_HUB_STATE": "/state"}
-	p, err := placeFrom(func(name string) string { return env[name] })
+	p, err := placeFrom("claude", func(name string) string { return env[name] })
 	require.NoError(t, err)
 	assert.Equal(t, store.Caller{Window: "W1", Session: "S1", Pane: "P1", Conversation: "C1"}, p.caller)
 	assert.Equal(t, []string{"left", "cli", "/a", "/state"}, []string{p.slot, p.entrypoint, p.socket, p.state})
 	assert.True(t, strings.HasSuffix(p.config, "/.config/agterm-hub"), p.config)
 
 	env = map[string]string{"AGT_WINDOW_ID": "W2", "AGT_SESSION_ID": "S2", "AGT_SOCKET": "/b", "AGTERM_WINDOW_ID": "W1"}
-	p, err = placeFrom(func(name string) string { return env[name] })
+	p, err = placeFrom("claude", func(name string) string { return env[name] })
 	require.NoError(t, err)
 	assert.Equal(t, store.Caller{Window: "W2", Session: "S2"}, p.caller)
 	assert.Equal(t, "/b", p.socket)
@@ -319,6 +321,40 @@ func TestRun_AReportWaitsForTheNextServer(t *testing.T) {
 
 type says struct{}
 
-func (says) Serve(context.Context, net.Conn, hooks.Event) {}
+func (says) Serve(context.Context, net.Conn, json.RawMessage) {}
 
 func (says) Command(_ context.Context, r ctl.Request) (string, error) { return r.Name + " heard", nil }
+
+func TestCallerIn(t *testing.T) {
+	tests := []struct {
+		name   string
+		args   []string
+		caller string
+		rest   []string
+		failed bool
+	}{
+		{"nothing", nil, "claude", nil, false},
+		{"instructions from before the flag", []string{"finish", "done"}, "claude", []string{"finish", "done"}, false},
+		{"its name", []string{"--caller", "robot", "finish", "done"}, "robot", []string{"finish", "done"}, false},
+		{"only in front", []string{"finish", "--caller", "robot"}, "claude", []string{"finish", "--caller", "robot"}, false},
+		{"no name", []string{"--caller"}, "", nil, true},
+		{"an empty name", []string{"--caller", "", "finish"}, "", nil, true},
+		{"a flag for a name", []string{"--caller", "--yes"}, "", nil, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			caller, rest, err := callerIn(tt.args)
+			assert.Equal(t, tt.failed, err != nil)
+			assert.Equal(t, tt.caller, caller)
+			assert.Equal(t, tt.rest, rest)
+		})
+	}
+}
+
+func TestRun_ACallerThatThisVersionDoesNotKnow(t *testing.T) {
+	clean(t)
+	code, out, failed := do(t, "", "--caller", "robot", "stage", "planning", "x")
+	assert.Equal(t, 1, code)
+	assert.Empty(t, out)
+	assert.Contains(t, failed, `no such agent: "robot"`)
+}

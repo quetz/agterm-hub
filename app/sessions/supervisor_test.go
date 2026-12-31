@@ -40,7 +40,7 @@ func TestCenter_SupervisorStartsBeforeThePageCoversIt(t *testing.T) {
 	assert.Equal(t, []string{"restart left", "overlay.open left"}, r.acts())
 	assert.Equal(t, "claude2 --effort low", r.app.Requests("session.restart")[0].Args["command"])
 	assert.Equal(t, "the rules", r.read(t, "CLAUDE.md"))
-	assert.Equal(t, "the chats", r.read(t, ".claude/agents/chat.md"))
+	assert.Contains(t, r.read(t, ".claude/agents/chat.md"), "\n\nthe chats")
 	assert.JSONEq(t, `{"env":{"AGTERM_STATUS_WRAPPER":"/usr/bin/true"},"permissions":{"allow":["Read","Grep","Glob"]}}`, r.read(t, ".claude/settings.json"))
 	st, err := os.Stat(r.router(r.app.Window()))
 	require.NoError(t, err)
@@ -57,12 +57,10 @@ func TestCenter_CommandOfTheSupervisor(t *testing.T) {
 		{"claude2", "", "sonnet", "", "claude2 --model sonnet"},
 	} {
 		r.set.SupervisorCommand, r.set.SupervisorModel, r.set.SupervisorEffort = tt.command, tt.model, tt.effort
-		own, err := r.launchers()
-		require.NoError(t, err)
-		with, err := r.Center(store.Hub{Launcher: tt.launcher}, "", "").setup(own)
+		with, err := r.Center(store.Hub{Launcher: tt.launcher, Agent: "claude"}, "", "").setup()
 		require.NoError(t, err)
 		assert.Equal(t, tt.want, with.Command)
-		assert.Equal(t, tt.command != "", own.isClaude("boss"))
+		assert.Equal(t, tt.command != "", r.p.Agents.Running("boss") != nil)
 	}
 }
 
@@ -76,12 +74,12 @@ func TestCenter_PageStaysClosedOverASupervisorThatIsNotReady(t *testing.T) {
 	}
 	c.Show(t.Context())
 	assert.Equal(t, []string{"restart left", "notify"}, r.acts())
-	assert.Equal(t, []string{"there is no command claude in your shell. Install Claude Code, or name the command that starts it in the settings of the hub"},
+	assert.Equal(t, []string{"there is no command claude in your shell. Install the agent, or name the command that starts it in the settings of the hub"},
 		r.notices())
 	r.app.ForgetRequests()
 	r.set.Claude = nil
 	c.Show(t.Context())
-	assert.Equal(t, []string{errNoClaude.Error()}, r.notices())
+	assert.Equal(t, []string{"no command for Claude Code is set. Name the one that starts it in the settings of the hub, such as claude"}, r.notices())
 }
 
 func TestCenter_PaneWhoseShellIsStillStartingGetsItsSupervisor(t *testing.T) {
@@ -90,7 +88,7 @@ func TestCenter_PaneWhoseShellIsStillStartingGetsItsSupervisor(t *testing.T) {
 	id, err := client.NewSession(t.Context(), agterm.NewSession{Window: r.app.Window(), Cwd: "/tmp", Name: "agterm-hub"})
 	require.NoError(t, err)
 	r.app.ForgetRequests()
-	r.Center(store.Hub{Window: r.app.Window(), Socket: r.app.Socket(), Session: id}, pageURL, "").Show(t.Context())
+	r.Center(store.Hub{Window: r.app.Window(), Socket: r.app.Socket(), Session: id, Agent: "claude"}, pageURL, "").Show(t.Context())
 	assert.Equal(t, []string{"restart left", "overlay.open left"}, r.acts())
 }
 
@@ -193,7 +191,7 @@ func TestCenter_EachWindowKnowsItsOwnSupervisor(t *testing.T) {
 	one := r.center(atShell)
 	window := r.app.AddWindow(agtermtest.Window{Name: "other"})
 	id := r.app.AddSession(agtermtest.Session{Window: window})
-	two := r.Center(store.Hub{Window: window, Socket: r.app.Socket(), Session: id}, pageURL, "")
+	two := r.Center(store.Hub{Window: window, Socket: r.app.Socket(), Session: id, Agent: "claude"}, pageURL, "")
 	assert.Equal(t, []int{1, 1}, []int{r.starts(t, one), r.starts(t, two)})
 	r.rules = "new rules"
 	assert.Equal(t, []int{1, 1, 0, 0}, []int{r.starts(t, one), r.starts(t, two), r.starts(t, one), r.starts(t, two)})
@@ -276,7 +274,7 @@ func TestSessions_NewCenterStandsFirstInTheSidebar(t *testing.T) {
 		require.NoError(t, err)
 		s, ok := r.app.Session(h.Session)
 		require.True(t, ok)
-		assert.Equal(t, store.Hub{Window: r.app.Window(), Socket: r.app.Socket(), Session: s.ID, Pane: s.Left.ID, Launcher: launcher}, h)
+		assert.Equal(t, store.Hub{Window: r.app.Window(), Socket: r.app.Socket(), Session: s.ID, Pane: s.Left.ID, Launcher: launcher, Agent: "claude"}, h)
 		assert.Equal(t, []any{"agterm-hub", r.router(r.app.Window()), "", true}, []any{s.Name, s.Cwd, s.Workspace, s.Selected})
 		assert.Equal(t, s.ID, r.app.Sessions()[0].ID)
 	}
@@ -297,5 +295,5 @@ func TestSessions_NewCenterThatFails(t *testing.T) {
 	require.EqualError(t, err, "open the session of the hub: busy")
 	r.set.Claude = nil
 	_, err = r.NewCenter(t.Context(), r.app.Window(), r.app.Socket(), agterm.Session{})
-	require.ErrorIs(t, err, errNoClaude)
+	require.ErrorIs(t, err, store.RefusedError("no command for Claude Code is set. Name the one that starts it in the settings of the hub, such as claude"))
 }

@@ -22,7 +22,14 @@ var schema string
 // versions has one script for each version of the schema, run in order from the one a file is at.
 var versions = []string{schema,
 	// what holds for all windows
-	"CREATE TABLE marks (name TEXT PRIMARY KEY)"}
+	"CREATE TABLE marks (name TEXT PRIMARY KEY)",
+	// which agent works on a task and which one supervises. Until then both were Claude Code, and so was the name of the
+	// supervisor as an author, whichever agent it is
+	`ALTER TABLE hubs ADD COLUMN agent TEXT NOT NULL DEFAULT 'claude';
+	ALTER TABLE tasks ADD COLUMN agent TEXT NOT NULL DEFAULT 'claude';
+	UPDATE log SET author = 'supervisor' WHERE author = 'claude'`,
+	// each command of a session looks for the tasks there, in a window that can have many thousands of filed ones
+	"CREATE INDEX task_session ON tasks (window, session)"}
 
 // lockWait is how long a statement waits for another process, which can only be a reader or a backup.
 const lockWait = 5 * time.Second

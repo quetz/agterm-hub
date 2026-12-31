@@ -34,7 +34,7 @@ func TestSessions_ReopenKeepsTheAccountOfTheLog(t *testing.T) {
 			store.Reopen{Conversation: "abab-2", Launcher: "claude", Cwd: app}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := r.Reopen(tt.node, store.Task{Project: app, Conversation: tt.conversation})
+			got, err := r.Reopen(tt.node, store.Task{Agent: "claude", Project: app, Conversation: tt.conversation})
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
 		})
@@ -46,7 +46,7 @@ func TestSessions_ReopenRefusesWhatItCannotFindLater(t *testing.T) {
 	file(t, filepath.Join(r.p.Home, ".claude", "projects", "app", "abab-1.jsonl"), "{}\n")
 	file(t, filepath.Join(r.p.Home, ".claude2", "projects", "app", "abab-2.jsonl"), "{}\n")
 	for name, conversation := range map[string]string{"gone": "abab-3", "no account": "abab-2", "none": ""} {
-		_, err := r.Reopen(agterm.Session{}, store.Task{Conversation: conversation})
+		_, err := r.Reopen(agterm.Session{}, store.Task{Agent: "claude", Conversation: conversation})
 		require.EqualError(t, err, "Its conversation cannot be found, so it could not go on later", name)
 	}
 }

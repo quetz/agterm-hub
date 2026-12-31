@@ -30,7 +30,7 @@ import (
 //			ReopenFunc: func(node agterm.Session, task store.Task) (store.Reopen, error) {
 //				panic("mock out the Reopen method")
 //			},
-//			TrustFunc: func(ctx context.Context, at sessions.Place, session string) (bool, error) {
+//			TrustFunc: func(ctx context.Context, at sessions.Place, agent string, session string) (bool, error) {
 //				panic("mock out the Trust method")
 //			},
 //			WorkFolderFunc: func(node agterm.Session, task store.Task) string {
@@ -56,7 +56,7 @@ type SessionsMock struct {
 	ReopenFunc func(node agterm.Session, task store.Task) (store.Reopen, error)
 
 	// TrustFunc mocks the Trust method.
-	TrustFunc func(ctx context.Context, at sessions.Place, session string) (bool, error)
+	TrustFunc func(ctx context.Context, at sessions.Place, agent string, session string) (bool, error)
 
 	// WorkFolderFunc mocks the WorkFolder method.
 	WorkFolderFunc func(node agterm.Session, task store.Task) string
@@ -93,6 +93,8 @@ type SessionsMock struct {
 			Ctx context.Context
 			// At is the at argument value.
 			At sessions.Place
+			// Agent is the agent argument value.
+			Agent string
 			// Session is the session argument value.
 			Session string
 		}
@@ -249,23 +251,25 @@ func (mock *SessionsMock) ReopenCalls() []struct {
 }
 
 // Trust calls TrustFunc.
-func (mock *SessionsMock) Trust(ctx context.Context, at sessions.Place, session string) (bool, error) {
+func (mock *SessionsMock) Trust(ctx context.Context, at sessions.Place, agent string, session string) (bool, error) {
 	if mock.TrustFunc == nil {
 		panic("SessionsMock.TrustFunc: method is nil but Sessions.Trust was just called")
 	}
 	callInfo := struct {
 		Ctx     context.Context
 		At      sessions.Place
+		Agent   string
 		Session string
 	}{
 		Ctx:     ctx,
 		At:      at,
+		Agent:   agent,
 		Session: session,
 	}
 	mock.lockTrust.Lock()
 	mock.calls.Trust = append(mock.calls.Trust, callInfo)
 	mock.lockTrust.Unlock()
-	return mock.TrustFunc(ctx, at, session)
+	return mock.TrustFunc(ctx, at, agent, session)
 }
 
 // TrustCalls gets all the calls that were made to Trust.
@@ -275,11 +279,13 @@ func (mock *SessionsMock) Trust(ctx context.Context, at sessions.Place, session 
 func (mock *SessionsMock) TrustCalls() []struct {
 	Ctx     context.Context
 	At      sessions.Place
+	Agent   string
 	Session string
 } {
 	var calls []struct {
 		Ctx     context.Context
 		At      sessions.Place
+		Agent   string
 		Session string
 	}
 	mock.lockTrust.RLock()

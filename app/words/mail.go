@@ -1,7 +1,6 @@
 package words
 
 import (
-	"regexp"
 	"strings"
 
 	"github.com/umputun/agterm-hub/app/store"
@@ -15,8 +14,6 @@ const (
 )
 
 // skill finds a /name that is no path and no part of an address.
-var skill = regexp.MustCompile(`(?:^|[\s\v\p{Z}\x{85}])/[a-z][\p{L}\p{N}_:.-]*(?:[^\p{L}\p{N}_:./-]|$)`)
-
 // breaks are all characters an agent can take for the end of a line.
 var breaks = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\v", "\n", "\f", "\n", "\x1c", "\n", "\x1d", "\n", "\x1e", "\n",
 	"\u0085", "\n", "\u2028", "\n", "\u2029", "\n")
@@ -51,13 +48,16 @@ func (w *Words) Shown(m store.Message) string {
 	return text + "\n\n" + LabelAdded + "\n" + Quoted(strings.Join(added, "\n"))
 }
 
-// SkillUse says to run the skill a text calls, "" for a text that calls none. Claude Code runs a /name by itself only
-// when it is typed into its own box.
+// SkillUse says to run the skill a text calls, "" for a text that calls none of the agent that reads it.
 func (w *Words) SkillUse(text string) string {
-	if !skill.MatchString(text) {
+	if w.to == nil {
 		return ""
 	}
-	return w.fill("skill", w.common())
+	how, calls := w.to.SkillUse(text)
+	if !calls {
+		return ""
+	}
+	return strings.TrimSpace(w.fill("skill", w.common()) + " " + how)
 }
 
 func label(kind string) string {

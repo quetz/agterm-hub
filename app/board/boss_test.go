@@ -53,7 +53,7 @@ func TestWindow_TheSupervisorStartsWork(t *testing.T) {
 		lines, err := b.Store.Lines(b.ctx(), b.id, 1)
 		require.NoError(t, err)
 		assert.Equal(t, "it’s slow: fix the lexer", lines[0].Text)
-		assert.Equal(t, "it follows task 7\n\n"+b.Words.Report(), lines[0].Context)
+		assert.Equal(t, "it follows task 7\n\n"+b.wordsFor("claude").Report(), lines[0].Context)
 	})
 }
 
@@ -136,7 +136,7 @@ func TestWindow_TheSupervisorSaysAndNotes(t *testing.T) {
 		e := b.types(store.ViewTasks, "fix it")
 		assert.Equal(t, "ok", b.boss("say", num(e.ID), "Which project?"))
 		assert.Equal(t, "ok", b.boss("note", num(e.ID), "Started."))
-		lines, err := b.Store.Entries(b.ctx(), b.id, store.Filter{ReplyTo: e.ID, Authors: []string{store.AuthorClaude}})
+		lines, err := b.Store.Entries(b.ctx(), b.id, store.Filter{ReplyTo: e.ID, Authors: []string{store.AuthorSupervisor}})
 		require.NoError(t, err)
 		require.Len(t, lines, 2)
 		assert.Equal(t, [2]string{store.KindOpen, store.KindNote}, [2]string{lines[0].Context, lines[1].Context})
@@ -216,7 +216,7 @@ func TestWindow_AForwardContinuesAClosedTask(t *testing.T) {
 		mail, err := b.Store.Undelivered(b.ctx(), b.id)
 		require.NoError(t, err)
 		require.Len(t, mail, 1)
-		assert.Equal(t, "“it” is the PR\n\n"+b.Words.PassedOn(), mail[0].Brief)
+		assert.Equal(t, "“it” is the PR\n\n"+b.wordsFor("claude").PassedOn(), mail[0].Brief)
 		assert.Contains(t, b.says(again, "history"), "\n> merge it\n> (added by agterm-hub, not by the user: “it” is the PR)\n")
 	})
 }
@@ -243,7 +243,7 @@ func TestWindow_TheSupervisorAsksASession(t *testing.T) {
 		asks, err := b.Store.Entries(b.ctx(), b.id, store.Filter{Kinds: []string{store.KindAsk}})
 		require.NoError(t, err)
 		require.Len(t, asks, 1)
-		assert.Equal(t, "\n> What are you stuck on?\n> \n> From the user: yes\n\n"+answerWith+"\n/bin/agterm-hub reply "+num(asks[0].ID)+" 'the answer'", got[0])
+		assert.Equal(t, "\n> What are you stuck on?\n> \n> From the user: yes\n\n"+answerWith+"\n/bin/agterm-hub --caller claude reply "+num(asks[0].ID)+" 'the answer'", got[0])
 		assert.Equal(t, "ok", b.says(task, "reply", num(asks[0].ID), "the build"))
 		assert.Contains(t, b.says(task, "reply", num(asks[0].ID), "again"), "is not an open question to this conversation")
 	})

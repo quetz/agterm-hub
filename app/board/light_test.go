@@ -45,7 +45,7 @@ func (b *bench) aSaysBack(entry int64, kind, text string) {
 	b.t.Helper()
 	e, err := b.entry(b.ctx(), entry)
 	require.NoError(b.t, err)
-	b.aLine(store.Entry{View: e.View, Chat: e.Chat, Author: store.AuthorClaude, Kind: store.KindText, Text: text, ReplyTo: entry, Context: kind})
+	b.aLine(store.Entry{View: e.View, Chat: e.Chat, Author: store.AuthorSupervisor, Kind: store.KindText, Text: text, ReplyTo: entry, Context: kind})
 }
 
 func (b *bench) aDeals(entry int64) {
@@ -274,7 +274,7 @@ func TestWindow_AChatThatWasClearedIsNoWorkThatEnded(t *testing.T) {
 func TestWindow_TheSupervisorsOwnStateCounts(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		boss, status := b.supervisor(), statusActive
-		b.hooks.StatusFunc = func(string) string { return status }
+		b.coder.StatusFunc = func(string) string { return status }
 		b.turns[b.talks[boss.Pane]] = &agent.Turn{State: agent.Running, Started: b.now()}
 		assert.Equal(t, statusActive, b.aLight())
 		status = statusBlocked
@@ -289,7 +289,9 @@ func TestWindow_TheSupervisorsOwnStateCounts(t *testing.T) {
 		assert.Equal(t, statusIdle, b.aLight())
 
 		b.talks[boss.Pane] = ""
-		b.sessions.TrustFunc = func(_ context.Context, _ sessions.Place, session string) (bool, error) { return session == b.hub, nil }
+		b.sessions.TrustFunc = func(_ context.Context, _ sessions.Place, _, session string) (bool, error) {
+			return session == b.hub, nil
+		}
 		assert.Equal(t, statusBlocked, b.aLight(), "whether to trust its folder")
 	})
 }

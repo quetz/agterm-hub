@@ -1,5 +1,5 @@
 // Package agent is what the hub wants of a coding agent, whichever it is. How one is started, where it keeps its
-// conversations and what its screen looks like is known only to the package behind Agent.
+// conversations, what its screen looks like and how a message gets to it is known only to the package behind Agent.
 package agent
 
 import "context"
@@ -8,15 +8,63 @@ import "context"
 //go:generate moq -out mocks/terminal.go -pkg mocks -skip-ensure -fmt goimports . Terminal
 
 // Agent is a coding agent that works on tasks and supervises them. A conversation is named by the id the agent gave it,
-// and an account by the command of the settings that starts the agent on it. It is safe for concurrent use.
+// a pane by its id in agterm, and a launcher is the line for a shell that starts the agent. It is safe for concurrent use.
 type Agent interface {
+	Identity
+	Prompter
+	Starter
+	History
+	Live
+}
+
+// Identity tells an agent from the others.
+type Identity interface {
+	// Name is what the record and the settings call it, such as claude.
+	Name() string
+	// Runs tells whether a program is this agent, by the base name of its file.
+	Runs(program string) bool
+	// Interactive tells whether a command that says it came from this entrypoint is from an agent that somebody can see at
+	// work, and not from one that runs without a terminal.
+	Interactive(entrypoint string) bool
+}
+
+// Prompter says what only this agent has to know, beside the texts that all of them read.
+type Prompter interface {
+	// AddPrompt stands at the end of what an agent reads for a role, "" for nothing.
+	AddPrompt(role Role) string
+	// SkillUse tells whether a text calls a skill in the way of this agent, and how it runs one, "" when it knows that.
+	SkillUse(text string) (how string, calls bool)
+}
+
+// Role is what an agent works as.
+type Role int
+
+// roles of an agent
+const (
+	Working     Role = iota // on a task
+	Supervising             // the tasks of a window
+	Chatting                // as the subagent of a supervisor that answers in one chat
+)
+
+// Starter starts an agent, for new work or to go on with a conversation.
+type Starter interface {
 	// Command is the line for a shell that starts the agent.
 	Command(l Launch) string
-	// Supervisor is how to start one that supervises, with its instructions.
-	Supervisor(account string, b Brief) (Supervisor, error)
+	// Launcher is what starts new work beside a program of a pane, "" for none. limits is asked only when it can change the
+	// choice, and nil without any.
+	Launcher(ctx context.Context, program string, limits func(ctx context.Context) (Limits, error)) (string, error)
+	// Again is the command that starts anew what runs as this program, "" when that is not this agent.
+	Again(program string) string
+	// Instead is where new work goes for each account that is full, by their names.
+	Instead(l Limits) map[string]string
+	// Supervisor is how to start one that supervises, with its instructions. had is the launcher of the one before.
+	Supervisor(had string, b Brief) (Supervisor, error)
 	// Readiness is how far an agent that was just started has come, by its terminal.
 	Readiness(ctx context.Context, t Terminal) (Readiness, error)
+}
 
+// History is what the conversations of an agent say.
+type History interface {
 	// Turn is the last turn of a conversation, an empty one before the first. typed is for when it matters what the user
 	// wrote last, which can take a longer look back.
 	Turn(conversation string, typed bool) (Turn, error)
@@ -25,21 +73,51 @@ type Agent interface {
 	// Skills are those of the first of these conversations that has any. When none has, those of the conversation before
 	// the last one count.
 	Skills(conversations ...string) ([]Skill, error)
-
 	// Facts are how the work in the spans went, false when these conversations have nothing from then.
 	Facts(ctx context.Context, conversations []string, spans []Span) (Facts, bool, error)
 	// Record is a file with all of a conversation, for another agent to search, "" when it is gone.
 	Record(conversation string) string
-	// Accounts are those that can go on with a conversation later, none when that is not possible.
-	Accounts(conversation string) []string
+	// Launchers are those that can go on with a conversation later, none when that is not possible.
+	Launchers(conversation string) []string
 	// Folder is the one a conversation was in last, "" when it names none.
 	Folder(conversation string) (string, error)
 }
 
+// Live is what the running agents say, and the way a message or an answer gets to one. Which message goes out, and when
+// it is tried again, is for the hub to decide.
+type Live interface {
+	// Conversation is the one in a pane, "" while none is known.
+	Conversation(pane string) string
+	// Listens tells whether a pane that was just started takes its first message.
+	Listens(pane string) bool
+	// Takes tells whether something will read the mail of a pane, whose last turn this is, also while that runs.
+	Takes(pane string, turn Turn) bool
+	// CutOff tells whether only a turn that was cut off holds back a text the user typed after that.
+	CutOff(pane string, turn Turn, typed float64) bool
+	// Notify says that a message is in the record for a pane, which delivers nothing yet. wake is for words of the user
+	// after a turn that CutOff found to be cut off. A turn that began since is left alone.
+	Notify(pane string, wake bool)
+	// Pending is the question of a conversation that waits for an answer from here, and Answer gives it, with one answer for
+	// each of its questions. That returns ErrNotHeld when the session does not get it. Drop lets go of one that is over.
+	Pending(conversation string) (Pending, bool)
+	Answer(id string, answers []Answer) error
+	Drop(id string)
+	// Permissions are the commands that wait for one in a conversation, the newest first.
+	Permissions(conversation string) []Permission
+	// Status is what the agent in the left pane of a session does: active, blocked, completed or idle, "" while nobody knows.
+	Status(session string) string
+}
+
 // Launch is what an agent is started for.
 type Launch struct {
-	Account      string
-	Conversation string // the one to go on with, "" for a new one
+	Launcher       string // the command of the settings, which can have arguments
+	ConversationID string // the one to go on with, "" for a new one
+}
+
+// Limits is how much of its week each account has used.
+type Limits struct {
+	Used map[string]float64 // percent by the name of the account, none for one that nobody knows of
+	Full float64            // the percent from which an account counts as full
 }
 
 // Brief is what a supervisor is told.
@@ -69,6 +147,14 @@ const (
 	AsksTrust           // it asks the user whether to trust its folder
 	Ready               // its input box is empty and takes a text
 )
+
+// Permission is a shell command that waits for one.
+type Permission struct {
+	ID     string // another one for each request
+	Text   string
+	Folder string
+	At     float64 // when the agent asked
+}
 
 // Skill is one a session can run.
 type Skill struct {

@@ -207,7 +207,7 @@ func TestPilot_ReportedQuestionIsAnsweredByMailOnce(t *testing.T) {
 				mail := cMail(b, store.MailPilot)
 				require.Len(t, mail, 1)
 				assert.Equal(t, need, mail[0].Need)
-				want := b.Words.Decide()
+				want := b.wordsFor("claude").Decide()
 				if tt.choice == "Yes" {
 					want = strings.Replace(tookText, "%s", "Yes", 1)
 				}
@@ -255,7 +255,7 @@ func TestPilot_DialogIsAnsweredInItsSessionOnce(t *testing.T) {
 		cOver(b, task.ID)
 		require.Len(t, b.dialogs.AnswerCalls(), 1)
 		call := b.dialogs.AnswerCalls()[0]
-		assert.Equal(t, []screen.Pick{{Choices: []int{1}}, {Choices: []int{0, 2}}, {Text: b.Words.Decide()}}, call.Picks)
+		assert.Equal(t, []screen.Pick{{Choices: []int{1}}, {Choices: []int{0, 2}}, {Text: b.wordsFor("claude").Decide()}}, call.Picks)
 		assert.Equal(t, "dialog1", call.Key)
 		lines, err := b.Store.Lines(b.ctx(), b.id, task.ID)
 		require.NoError(t, err)
@@ -290,7 +290,7 @@ func TestPilot_ReviewGetsTheRecommendedAnswers(t *testing.T) {
 				if len(tt.cards) > 0 {
 					assert.Equal(t, []string{"Yes"}, got.Replies["A1"].Picks)
 					assert.Equal(t, []string{"a"}, got.Replies["A2"].Picks)
-					assert.Equal(t, b.Words.Decide(), got.Replies["A3"].Text)
+					assert.Equal(t, b.wordsFor("claude").Decide(), got.Replies["A3"].Text)
 				}
 				require.Len(t, cAnswers(b, task.ID), 1)
 				assert.True(t, strings.HasPrefix(cAnswers(b, task.ID)[0], "settled "))
@@ -371,7 +371,7 @@ func TestPilot_WhatTheUserIsAtHasNoClock(t *testing.T) {
 func TestPilot_PermissionsAndOtherPromptsWait(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := cFlown(b)
-		b.turns[b.talks[task.Pane]].Calls = []agent.Call{{ID: "c1", Name: "Bash", Input: map[string]any{"command": "make release"}}}
+		b.turns[b.talks[task.Pane]].Calls = []agent.Call{{ID: "c1", Command: "make release"}}
 		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane, s.ActivePanes = statusBlocked, left, nil })
 		cPass(b, 15)
 		assert.Equal(t, rowNeeds, b.rowAt(task.ID).State)
@@ -575,8 +575,8 @@ func TestPilot_InterruptedSessionIsNotWoken(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := cFlown(b)
 		cAsks(b, task, "Now?", "Yes (Recommended)")
-		b.hooks.TakesFunc = func(string, agent.Turn) bool { return false }
-		b.hooks.CutOffFunc = func(string, agent.Turn, float64) bool { return true }
+		b.coder.TakesFunc = func(string, agent.Turn) bool { return false }
+		b.coder.CutOffFunc = func(string, agent.Turn, float64) bool { return true }
 		cOver(b, task.ID)
 		assert.Empty(t, cAnswers(b, task.ID))
 		assert.Empty(t, cMail(b, store.MailPilot))

@@ -92,7 +92,7 @@ func (w *Window) tellFacts(ctx context.Context, t store.Task) (err error) {
 	if t.Conversation != "" && !slices.Contains(conversations, t.Conversation) {
 		conversations = append(conversations, t.Conversation)
 	}
-	found, there, err := w.Agent.Facts(ctx, conversations, spansOf(t, lines[at], lines))
+	found, there, err := w.worker(t).Facts(ctx, conversations, spansOf(t, lines[at], lines))
 	if err != nil {
 		return err //nolint:wrapcheck // it says what it did
 	}

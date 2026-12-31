@@ -2,10 +2,6 @@ package board
 
 import (
 	"context"
-	"encoding/json"
-	"os"
-	"path/filepath"
-	"regexp"
 	"testing"
 	"time"
 
@@ -17,7 +13,6 @@ import (
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 // aTurn is what the log of a task's Claude says.
@@ -125,7 +120,7 @@ func (b *bench) aJoins(session, title string, quiet bool) store.Task {
 	b.t.Helper()
 	b.runs(session, "talk of "+title)
 	s, _ := b.app.Session(session)
-	t, _, err := b.Store.Join(b.ctx(), store.Joining{About: title, Task: store.Task{Window: b.id, Session: session, Pane: b.pane(session),
+	t, _, err := b.Store.Join(b.ctx(), store.Joining{About: title, Task: store.Task{Window: b.id, Agent: "claude", Session: session, Pane: b.pane(session),
 		Conversation: "talk of " + title, Project: s.Cwd, Title: title, Source: "flow", Quiet: quiet}})
 	require.NoError(b.t, err)
 	b.turns[b.talks[t.Pane]] = &agent.Turn{State: agent.Running, Started: b.now()}
@@ -196,6 +191,24 @@ func TestWindow_AClaudeUnderAnUnknownNameIsKnownByItsHooks(t *testing.T) {
 		b.talks["P9"] = "C9"
 		assert.Equal(t, screen.Claude, b.agent(&s, left))
 		assert.Empty(t, b.agent(&agterm.Session{LeftShell: "zsh", Surfaces: pane("P9")}, left))
+	})
+}
+
+// regression: what one agent had in a pane was taken for the conversation of the next one there
+func TestWindow_AnAgentLeavesNothingToTheNextOneInItsPane(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := b.task("fix the lexer")
+		b.aSession(task, func(s *agtermtest.Session) { s.Left.Foreground = []string{"robot"} })
+		l := b.aLook()
+		_, ok := b.live(task, l)
+		assert.False(t, ok, "its hooks still name the conversation")
+		assert.False(t, b.unheard(task, l))
+		b.robots[task.Pane] = task.Conversation
+		_, ok = b.live(task, b.aLook())
+		assert.False(t, ok, "the same id in another agent is another conversation")
+		assert.True(t, b.left(task, b.aLook()))
+		at := b.promptIn(task, l.sessions[task.Session], left)
+		assert.Equal(t, []string{"robot", task.Conversation}, []string{at.Pane.Agent, at.Conversation})
 	})
 }
 
@@ -274,19 +287,19 @@ func TestWindow_ATextWaitsForAReceiverThatIsAboutToStart(t *testing.T) {
 		task := b.task("fix the lexer")
 		b.ends(task, "it waits")
 		calls := 0
-		b.hooks.TakesFunc = func(string, agent.Turn) bool {
+		b.coder.TakesFunc = func(string, agent.Turn) bool {
 			calls++
 			return calls > 3
 		}
 		require.NoError(t, b.accept(b.ctx(), task, b.aLook(), true))
 		assert.Equal(t, 4, calls)
 
-		b.hooks.TakesFunc = func(string, agent.Turn) bool { return false }
+		b.coder.TakesFunc = func(string, agent.Turn) bool { return false }
 		began := time.Now()
 		require.ErrorIs(t, b.accept(b.ctx(), task, b.aLook(), true), errNotListening)
 		assert.LessOrEqual(t, time.Since(began), 4*time.Second)
 
-		b.hooks.CutOffFunc = func(string, agent.Turn, float64) bool { return true }
+		b.coder.CutOffFunc = func(string, agent.Turn, float64) bool { return true }
 		require.NoError(t, b.accept(b.ctx(), task, b.aLook(), true), "the user's own words wake a session whose turn was cut off")
 		require.ErrorIs(t, b.accept(b.ctx(), task, b.aLook(), false), errNotListening)
 	})
@@ -308,14 +321,7 @@ func TestWindow_ASessionTheHubOpenedForAProjectComesAfterTheUsersOwn(t *testing.
 }
 
 func TestScreenTurn_KnowsWhichCallsHaveTheirResult(t *testing.T) {
-	log := filepath.Join(t.TempDir(), "log.jsonl")
-	require.NoError(t, os.WriteFile(log, []byte(`{"type":"user","timestamp":"2026-12-29T10:00:00Z","message":{"role":"user","content":"go"}}
-{"type":"assistant","timestamp":"2026-12-29T10:00:01Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"q1","name":"Read","input":{}}]}}
-{"type":"user","timestamp":"2026-12-29T10:00:02Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"q1","content":"ok"}]}}
-`), 0o600))
-	turn, err := transcript.New(transcript.Labels{}, regexp.MustCompile("^$")).Turn(log, transcript.Look{})
-	require.NoError(t, err)
-	got := screenTurn(log, turn)
+	got := screenTurn("C1", agent.Turn{State: agent.Running, Results: map[string]bool{"q1": true}})
 	assert.True(t, got.Answered("q1"))
 	assert.False(t, got.Answered("q2"))
 }
@@ -328,7 +334,7 @@ func TestWindow_AQuestionThatIsHeldWaitsAlsoWhenItsScreenCannotBeRead(t *testing
 		h := cHeld(b, task, cQuestion("Which?", "a", "b"))
 		r := b.aRow(task)
 		assert.Equal(t, []any{rowNeeds, left, "Which?"}, []any{r.State, r.Dialog, r.Line})
-		h.Input = json.RawMessage(`{"questions":[{"question":"Another?"}]}`)
+		h.Questions = []agent.Question{{Text: "Another?"}}
 		h.ID, h.Call = "ask2", "ask2"
 		assert.Equal(t, screen.PermissionLine, b.aRow(task).Line, "a check can still refuse this one")
 	})
@@ -347,11 +353,11 @@ func TestWindow_AHeldQuestionThatIsOverIsLetGoByTheRound(t *testing.T) {
 				task := b.task("fix the lexer")
 				cHeld(b, task, cQuestion("Which?", "a", "b"))
 				b.after(time.Second)
-				assert.Empty(t, b.hooks.DropCalls())
+				assert.Empty(t, b.coder.DropCalls())
 				b.aTurn(task).Ask = nil
 				end(b, b.aTurn(task))
 				b.round()
-				assert.Len(t, b.hooks.DropCalls(), 1)
+				assert.Len(t, b.coder.DropCalls(), 1)
 			})
 		})
 	}

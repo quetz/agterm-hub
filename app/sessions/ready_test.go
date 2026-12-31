@@ -48,7 +48,7 @@ func play(steps ...pane) (*mocks.AgtermMock, site) {
 }
 
 func start() starting {
-	return starting{agent: anAgent(), session: "S", command: "claude2 --effort low", awaited: true, runs: func(program string) bool { return program == "claude2" }}
+	return starting{agent: anAgent("claude2"), session: "S", command: "claude2 --effort low", awaited: true}
 }
 
 func TestSite_ReadyWaitsForTheInputBox(t *testing.T) {
@@ -66,7 +66,7 @@ func TestSite_ReadyWaitsForTheInputBox(t *testing.T) {
 		{"a program nobody knows", []pane{{runs: []string{"wrapper"}}}, readyWait,
 			"the supervisor was not ready within 30 seconds. Look at what it asks in the session agterm-hub, then open the hub again"},
 		{"no such command", []pane{{screen: "$ "}, {after: time.Second, screen: "zsh: command not found: claude2\n$ "}}, time.Second,
-			"there is no command claude2 in your shell. Install Claude Code, or name the command that starts it in the settings of the hub"},
+			"there is no command claude2 in your shell. Install the agent, or name the command that starts it in the settings of the hub"},
 		{"another command is missing", []pane{{screen: "zsh: command not found: motd\n$ "}, {after: time.Second, runs: claude, screen: box, column: 2}}, time.Second, ""},
 	}
 	for _, tt := range tests {
@@ -105,7 +105,7 @@ func TestSite_ReadyHasTheUserAnswerWhatClaudeAsks(t *testing.T) {
 	}{
 		{"he trusts it", []pane{asks, {after: 5 * time.Minute, runs: claude, screen: box, column: 2}}, 5 * time.Minute, ""},
 		{"he does not", []pane{asks, {after: time.Minute, screen: "$ "}}, time.Minute,
-			"the supervisor ended before it was ready. Open the hub again, answer what Claude asks, and trust the folder of the hub"},
+			"the supervisor ended before it was ready. Open the hub again, answer what it asks, and trust the folder of the hub"},
 		{"he is away", []pane{asks}, askWait, late},
 		{"a login before its box", []pane{{runs: claude, screen: "❯ 1. Dark mode\n", column: 1}, {after: 3 * time.Minute, runs: claude, screen: box, column: 2}}, 3 * time.Minute, ""},
 		// regression: a menu whose picked row holds the caret where an empty box has it was covered by the page

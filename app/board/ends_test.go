@@ -21,7 +21,7 @@ import (
 func (b *bench) aGives(title string) store.Task {
 	b.t.Helper()
 	entry := b.aLine(store.Entry{Author: store.AuthorUser, Kind: store.KindText, Text: title, State: store.StateOpen})
-	t, _, err := b.Store.Assign(b.ctx(), store.Assignment{Entry: entry, Part: 1, Task: store.Task{Window: b.id, Project: b.project, Title: title}, Words: title, Brief: "the brief"})
+	t, _, err := b.Store.Assign(b.ctx(), store.Assignment{Entry: entry, Part: 1, Task: store.Task{Window: b.id, Agent: "claude", Project: b.project, Title: title}, Words: title, Brief: "the brief"})
 	require.NoError(b.t, err)
 	require.NoError(b.t, b.Store.FinishEntry(b.ctx(), b.id, entry))
 	b.round()
@@ -457,14 +457,14 @@ func TestWindow_AClaudeThatDoesNotListenIsLookedAtByTheUser(t *testing.T) {
 		assert.Equal(t, rowAssigning, b.rowAt(task.ID).State)
 		b.after(3 * time.Second)
 		r := b.rowAt(task.ID)
-		assert.Equal(t, []any{rowNeeds, "Its Claude has not started, look at its session", true}, []any{r.State, r.Line, r.Again})
+		assert.Equal(t, []any{rowNeeds, "Its agent has not started, look at its session", true}, []any{r.State, r.Line, r.Again})
 
-		b.sessions.TrustFunc = func(_ context.Context, _ sessions.Place, session string) (bool, error) {
+		b.sessions.TrustFunc = func(_ context.Context, _ sessions.Place, _, session string) (bool, error) {
 			return session == task.Session, nil
 		}
 		b.prompts[b.pane(task.Session)] = screen.Prompt{Keys: &screen.Keys{Key: "trust"}}
 		r = b.aRow(task)
-		assert.Equal(t, []any{rowNeeds, left, "trust", "Claude asks whether to trust the folder " + b.project, false}, []any{r.State, r.Dialog, r.Prompt, r.Line, r.Again})
+		assert.Equal(t, []any{rowNeeds, left, "trust", "The agent asks whether to trust the folder " + b.project, false}, []any{r.State, r.Dialog, r.Prompt, r.Line, r.Again})
 
 		b.runs(task.Session, "at last")
 		b.round()
@@ -493,7 +493,7 @@ func TestWindow_ASessionThatOpensAnotherConversationGetsNoTextOfAPausedTask(t *t
 		assert.Equal(t, rowAssigning, b.rowAt(task.ID).State)
 		b.after(31 * time.Second)
 		r := b.rowAt(task.ID)
-		assert.Equal(t, []any{store.StagePaused, "Its Claude did not start with that conversation"}, []any{r.State, r.Line})
+		assert.Equal(t, []any{store.StagePaused, "Its agent did not start with that conversation"}, []any{r.State, r.Line})
 		assert.True(t, b.aGone(now), "it could still come up beside the next one")
 	})
 }
@@ -508,7 +508,7 @@ func TestWindow_ASessionOfAPausedTaskThatIsClosedPausesItAgain(t *testing.T) {
 		b.aCloses(b.aTask(task.ID))
 		b.round()
 		r := b.rowAt(task.ID)
-		assert.Equal(t, []any{store.StagePaused, "Its session was closed before its Claude started"}, []any{r.State, r.Line})
+		assert.Equal(t, []any{store.StagePaused, "Its session was closed before its agent started"}, []any{r.State, r.Line})
 	})
 }
 

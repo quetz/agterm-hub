@@ -42,7 +42,7 @@ func (w *Window) promptOf(ctx context.Context, t store.Task, l *look, slot strin
 	if s == nil || slot == "" {
 		return screen.Prompt{}, screen.Look{}, nil
 	}
-	conversation := w.Hooks.Conversation(s.PaneID(slot))
+	in, conversation := w.connected(s, slot)
 	if slot == left && t.Conversation != "" && conversation != t.Conversation {
 		return screen.Prompt{}, screen.Look{}, nil
 	}
@@ -50,7 +50,7 @@ func (w *Window) promptOf(ctx context.Context, t store.Task, l *look, slot strin
 		conversation = ""
 	}
 	at := w.lookAt(t, s, slot, conversation)
-	at.Commands = w.Hooks.Commands(conversation)
+	at.Commands = commandsOf(in, conversation)
 	res, err := w.readPrompt(ctx, at)
 	if err != nil {
 		return screen.Prompt{}, at, fmt.Errorf("read what it asks: %w", err)
@@ -78,7 +78,7 @@ func (w *Window) asksNow(ctx context.Context, task int64) (t store.Task, at scre
 	return t, at, p.Key(), err
 }
 
-// Answer gives an answer to the dialog of a task's Claude. The key names the very dialog it is for.
+// Answer gives an answer to the dialog of a task's agent. The key names the very dialog it is for.
 func (w *Window) Answer(ctx context.Context, req Answer) (string, error) {
 	res, err := w.answerDialog(ctx, req)
 	return w.answeredBy(ctx, res, err)
@@ -113,7 +113,7 @@ func (w *Window) answerDialog(ctx context.Context, req Answer) (screen.Result, e
 		return "", errEnded
 	}
 	at := w.lookAt(t, s.Session, left, s.conversation)
-	at.Commands = w.Hooks.Commands(t.Conversation)
+	at.Commands = commandsOf(s.agent, t.Conversation)
 	// typing an answer and seeing it taken lasts seconds, and holds up no round
 	if req.Choice != nil {
 		return w.Dialogs.Permit(ctx, at, req.Key, *req.Choice) //nolint:wrapcheck // words for the user
@@ -209,7 +209,7 @@ func (w *Window) closePrompt(ctx context.Context, req Close) error {
 			// a prompt that Esc only refuses lets the turn go on, and nothing is left to answer
 			return nil
 		}
-		turn, err := w.turn(at.Conversation, false)
+		turn, err := w.turnAt(at)
 		if err != nil {
 			return err
 		}

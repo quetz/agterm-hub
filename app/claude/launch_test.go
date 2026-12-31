@@ -25,8 +25,8 @@ func TestAgent_CommandStartsAndResumes(t *testing.T) {
 	} {
 		t.Run(tt.mode, func(t *testing.T) {
 			a := with(config.Settings{PermissionMode: tt.mode})
-			assert.Equal(t, tt.start, a.Command(agent.Launch{Account: "claude2 --fast"}))
-			assert.Equal(t, tt.resume, a.Command(agent.Launch{Account: "claude2 --fast", Conversation: "abab-1"}))
+			assert.Equal(t, tt.start, a.Command(agent.Launch{Launcher: "claude2 --fast"}))
+			assert.Equal(t, tt.resume, a.Command(agent.Launch{Launcher: "claude2 --fast", ConversationID: "abab-1"}))
 		})
 	}
 }
@@ -38,7 +38,7 @@ func TestAgent_SupervisorHasItsOwnModel(t *testing.T) {
 		{"sonnet", "", "claude --model sonnet"},
 		{"opus[1m]", "medium", "claude --model 'opus[1m]' --fallback-model sonnet --effort medium"},
 	} {
-		a := with(config.Settings{SupervisorModel: tt.model, SupervisorEffort: tt.effort, PermissionMode: "plan"})
+		a := with(config.Settings{Claude: []string{"claude"}, SupervisorModel: tt.model, SupervisorEffort: tt.effort, PermissionMode: "plan"})
 		got, err := a.Supervisor("claude", agent.Brief{})
 		require.NoError(t, err)
 		assert.Equal(t, tt.want, got.Command)
@@ -46,12 +46,12 @@ func TestAgent_SupervisorHasItsOwnModel(t *testing.T) {
 }
 
 func TestAgent_FilesOfASupervisor(t *testing.T) {
-	a := with(config.Settings{})
+	a := with(config.Settings{Claude: []string{"claude"}})
 	got, err := a.Supervisor("claude", agent.Brief{Rules: "the rules", Chats: "the chats"})
 	require.NoError(t, err)
 	settings := got.Files[".claude/settings.json"]
 	assert.JSONEq(t, `{"env":{"AGTERM_STATUS_WRAPPER":"/usr/bin/true"},"permissions":{"allow":["Read","Grep","Glob"]}}`, settings)
-	assert.Equal(t, map[string]string{"CLAUDE.md": "the rules", ".claude/agents/chat.md": "the chats", ".claude/settings.json": settings}, got.Files)
+	assert.Equal(t, map[string]string{"CLAUDE.md": "the rules", ".claude/agents/chat.md": chatHead + "the chats", ".claude/settings.json": settings}, got.Files)
 }
 
 func TestAgent_Readiness(t *testing.T) {

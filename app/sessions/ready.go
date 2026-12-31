@@ -12,13 +12,14 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
+	"github.com/umputun/agterm-hub/app/config"
 )
 
 const (
 	readyWait = 30 * time.Second
 	askWait   = 10 * time.Minute // the answer is the user's
 	boxLines  = 40
-	askNote   = "Claude is not ready yet. Answer what it asks, and trust the folder of the hub. The page opens after that"
+	askNote   = "The supervisor is not ready yet. Answer what it asks, and trust the folder of the hub. The page opens after that"
 )
 
 var notFound = regexp.MustCompile(`(?i)not found|unknown command|no such file`)
@@ -28,14 +29,13 @@ type starting struct {
 	session string
 	command string
 	agent   agent.Agent
-	runs    func(program string) bool // whether a program is Claude Code
 
 	awaited  bool // the user opened the hub, so its session may come to the front
-	asked    bool // the user was told to answer Claude
+	asked    bool // the user was told to answer the agent
 	deadline time.Time
 }
 
-// ready waits for the input box of a Claude that was just started. Its program alone says nothing: a script around it
+// ready waits for the input box of an agent that was just started. Its program alone says nothing: a script around it
 // runs before anything is drawn.
 func (w site) ready(ctx context.Context, s starting) error {
 	s.deadline = time.Now().Add(readyWait)
@@ -57,10 +57,10 @@ func (w site) ready(ctx context.Context, s starting) error {
 			return err
 		}
 		if !time.Now().Before(s.deadline) {
-			if s.asked || !s.awaited || !s.runs(program(node.Program(agterm.Left))) {
+			if s.asked || !s.awaited || !s.agent.Runs(program(node, agterm.Left)) {
 				return s.late(node)
 			}
-			// a Claude that never ran asks for more than the folder, such as a login
+			// an agent that never ran asks for more than the folder, such as a login
 			if err := w.ask(ctx, &s); err != nil {
 				return err
 			}
@@ -72,9 +72,9 @@ func (w site) ready(ctx context.Context, s starting) error {
 }
 
 func (w site) look(ctx context.Context, s *starting, node agterm.Session) (bool, error) {
-	runs := s.runs(program(node.Program(agterm.Left)))
+	runs := s.agent.Runs(program(node, agterm.Left))
 	if s.asked && !runs {
-		return false, errors.New("the supervisor ended before it was ready. Open the hub again, answer what Claude asks, and trust the folder of the hub")
+		return false, errors.New("the supervisor ended before it was ready. Open the hub again, answer what it asks, and trust the folder of the hub")
 	}
 	box := paneOf{site: w, session: s.session, lines: boxLines}
 	if !runs {
@@ -119,7 +119,7 @@ func (p paneOf) Caret(ctx context.Context) (int, error) {
 	return res, nil
 }
 
-// ask brings a Claude that asks something in front of the user, once.
+// ask brings an agent that asks something in front of the user, once.
 func (w site) ask(ctx context.Context, s *starting) error {
 	if s.asked {
 		return nil
@@ -148,13 +148,13 @@ func (s *starting) missing(node agterm.Session, text string) error {
 	if node.Shell(agterm.Left) == "" {
 		return nil
 	}
-	name := nameOf(s.command)
+	name := config.ProgramOf(s.command)
 	if name == "" {
 		return nil
 	}
 	for line := range strings.Lines(text) {
 		if strings.Contains(line, name) && notFound.MatchString(line) {
-			return fmt.Errorf("there is no command %s in your shell. Install Claude Code, or name the command that starts it in the settings of the hub", name)
+			return fmt.Errorf("there is no command %s in your shell. Install the agent, or name the command that starts it in the settings of the hub", name)
 		}
 	}
 	return nil

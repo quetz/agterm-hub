@@ -56,9 +56,9 @@ func (d *Driver) openTurn(ctx context.Context, look Look) (Turn, error) {
 	return turn, nil
 }
 
-// onlyBash is the one open call of the turn when it is a command.
-func (t Turn) onlyBash() (Call, bool) {
-	if len(t.Questions) > 0 || len(t.Calls) != 1 || t.Calls[0].Name != "Bash" {
+// onlyShell is the one open call of the turn when it is a shell command.
+func (t Turn) onlyShell() (Call, bool) {
+	if len(t.Questions) > 0 || len(t.Calls) != 1 || t.Calls[0].Command == "" {
 		return Call{}, false
 	}
 	return t.Calls[0], true
@@ -107,7 +107,7 @@ func (d *Driver) Permit(ctx context.Context, look Look, key string, choice int) 
 	if err != nil {
 		return "", err
 	}
-	call, ok := turn.onlyBash()
+	call, ok := turn.onlyShell()
 	if !ok {
 		return "", refuse(promptChanged)
 	}
@@ -119,7 +119,7 @@ func (d *Driver) Permit(ctx context.Context, look Look, key string, choice int) 
 	if err != nil {
 		return "", err
 	}
-	if again, ok := after.onlyBash(); !ok || again != call {
+	if again, ok := after.onlyShell(); !ok || again != call {
 		return "", refuse("the session's prompt changed while sending; check it in the session")
 	}
 	labels := region.permissionLabels(call.Command)

@@ -208,7 +208,7 @@ func (r *Row) read(t store.Task, lines []store.Entry) {
 
 // isReport tells whether a line says where the task stands, by its session or by the supervisor for it.
 func isReport(e store.Entry) bool {
-	return (e.Author == store.AuthorSession || e.Author == store.AuthorClaude) && (e.Kind == store.KindStage || e.Kind == store.KindNeed || e.Kind == store.KindResult)
+	return (e.Author == store.AuthorSession || e.Author == store.AuthorSupervisor) && (e.Kind == store.KindStage || e.Kind == store.KindNeed || e.Kind == store.KindResult)
 }
 
 func unsent(t store.Task, e store.Entry, lines []store.Entry) Unsent {
@@ -335,9 +335,9 @@ func (w *Window) startingRow(ctx context.Context, t store.Task, l *look, r *Row,
 		r.State, r.Again, r.Why, r.Line = store.StageStopped, true, whyUnstarted, store.ReasonUnstarted
 		return r, nil
 	case startAsks:
-		r.Line = "Claude asks whether to trust the folder " + t.Project
+		r.Line = "The agent asks whether to trust the folder " + t.Project
 	case startStuck:
-		r.Line, r.Again = "Its Claude has not started, look at its session", t.Source == ""
+		r.Line, r.Again = "Its agent has not started, look at its session", t.Source == ""
 	}
 	// a question from before a pause waits until its session is there
 	r.State, r.Dialog, r.Need = rowNeeds, left, 0
@@ -526,7 +526,7 @@ func (w *Window) turnFor(ctx context.Context, t store.Task, s found, lines []sto
 	typed := t.Need > 0 || slices.ContainsFunc(lines, func(e store.Entry) bool {
 		return e.Kind == store.KindTurn && (e.State == store.StateOpen || e.State == store.StateFailed)
 	})
-	turn, err := w.turn(s.conversation, typed)
+	turn, err := w.turn(s.agent, s.conversation, typed)
 	if err != nil || typed || turn.State != agent.Ended || turn.Started > 0 {
 		return turn, err
 	}
@@ -536,7 +536,7 @@ func (w *Window) turnFor(ctx context.Context, t store.Task, s found, lines []sto
 		return turn, fmt.Errorf("read what task %d got: %w", t.ID, err)
 	}
 	if noted > 0 || t.Stage == store.StageWaiting {
-		return w.turn(s.conversation, true)
+		return w.turn(s.agent, s.conversation, true)
 	}
 	return turn, nil
 }
@@ -592,8 +592,8 @@ func (w *Window) waits(ctx context.Context, r *Row, t store.Task, s found, turn 
 		}
 		r.Prompt, r.Line = turn.Ask.ID, strings.Join(questions, " · ")
 	default:
-		if id, command, ok := singleBash(turn); ok {
-			r.Prompt, r.Line = id, "It wants to run: "+screen.Visible(command)
+		if call, ok := turn.Shell(); ok {
+			r.Prompt, r.Line = call.ID, "It wants to run: "+screen.Visible(call.Command)
 		}
 	}
 	return true
@@ -613,18 +613,23 @@ func (w *Window) askedRow(ctx context.Context, t store.Task, s found, r *Row) {
 
 // promptIn is a pane that can show a prompt, with the log and the commands of the agent there.
 func (w *Window) promptIn(t store.Task, s *agterm.Session, slot string) screen.Look {
-	conversation := w.Hooks.Conversation(s.PaneID(slot))
+	a, conversation := w.connected(s, slot)
 	res := w.lookAt(t, s, slot, conversation)
-	res.Commands = w.Hooks.Commands(conversation)
+	res.Commands = commandsOf(a, conversation)
 	return res
 }
 
-// singleBash is the one command a turn waits with, false when it cannot be told which call asks.
-func singleBash(t agent.Turn) (id, command string, ok bool) {
-	if len(t.Calls) != 1 || t.Calls[0].Name != "Bash" {
-		return "", "", false
+// commandsOf are those that wait for a permission in a conversation, none without an agent.
+func commandsOf(a agent.Agent, conversation string) []screen.Command {
+	if a == nil {
+		return nil
 	}
-	return t.Calls[0].ID, t.Calls[0].Command(), true
+	waiting := a.Permissions(conversation)
+	res := make([]screen.Command, len(waiting))
+	for i, p := range waiting {
+		res[i] = screen.Command(p)
+	}
+	return res
 }
 
 // wordsNow is what a task's session said since it last reported, nil for nothing.

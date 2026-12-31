@@ -11,9 +11,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/claude/internal/transcript"
 	"github.com/umputun/agterm-hub/app/claude/mocks"
 	"github.com/umputun/agterm-hub/app/config"
-	"github.com/umputun/agterm-hub/app/transcript"
+	"github.com/umputun/agterm-hub/app/words"
 )
 
 const (
@@ -21,7 +22,7 @@ const (
 	listed = `{"attachment":{"type":"skill_listing","isInitial":true,"content":"- %s: x","names":["%s"]}}` + "\n"
 )
 
-func log(t *testing.T, folder, conversation, text string) string {
+func logOf(t *testing.T, folder, conversation, text string) string {
 	t.Helper()
 	path := filepath.Join(folder, "projects", "app", conversation+".jsonl")
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o750))
@@ -39,7 +40,7 @@ func TestAgent_FindsConversationsOnAllAccounts(t *testing.T) {
 	home := t.TempDir()
 	set := config.Settings{Claude: []string{"claude"}}
 	a := New(Params{Settings: func() config.Settings { return set }, Home: home})
-	path := log(t, filepath.Join(home, ".claude2"), "abab-1", said)
+	path := logOf(t, filepath.Join(home, ".claude2"), "abab-1", said)
 	assert.Empty(t, a.Record("abab-1"))
 
 	set.Claude = append(set.Claude, "claude2=~/.claude2", "fast=~/.claude2")
@@ -53,9 +54,10 @@ func TestAgent_FindsConversationsOnAllAccounts(t *testing.T) {
 
 func TestAgent_TurnOfAConversation(t *testing.T) {
 	home := t.TempDir()
-	path := log(t, filepath.Join(home, "elsewhere"), "abab-1", `{"type":"user","timestamp":"2026-01-02T03:04:05Z","message":{"role":"user","content":"go"}}`+"\n")
+	path := logOf(t, filepath.Join(home, "elsewhere"), "abab-1", `{"type":"user","timestamp":"2026-01-02T03:04:05Z","message":{"role":"user","content":"go"}}`+"\n")
 	h := told(map[string]string{"abab-1": path})
-	a := New(Params{Settings: func() config.Settings { return config.Settings{} }, Home: home, Hooks: h})
+	a := New(Params{Settings: func() config.Settings { return config.Settings{} }, Home: home})
+	a.hooks = h
 	turn, err := a.Turn("abab-1", false)
 	require.NoError(t, err)
 	assert.Equal(t, agent.Running, turn.State, "where the hooks say it is")
@@ -67,14 +69,15 @@ func TestAgent_TurnOfAConversation(t *testing.T) {
 	}
 }
 
-func TestAgent_AccountsAndFolderOfAConversation(t *testing.T) {
+func TestAgent_LaunchersAndFolderOfAConversation(t *testing.T) {
 	home := t.TempDir()
-	path := log(t, filepath.Join(home, ".claude2"), "abab-1", said)
+	path := logOf(t, filepath.Join(home, ".claude2"), "abab-1", said)
 	require.NoError(t, os.Symlink(filepath.Join(home, ".claude2"), filepath.Join(home, "linked")))
-	logs := map[string]string{"abab-1": path, "abab-2": log(t, filepath.Join(home, "elsewhere"), "abab-2", said),
+	logs := map[string]string{"abab-1": path, "abab-2": logOf(t, filepath.Join(home, "elsewhere"), "abab-2", said),
 		"abab-3": filepath.Join(filepath.Dir(path), "abab-3.jsonl")}
 	set := config.Settings{Claude: []string{"claude", "claude2=~/.claude2", "fast=~/linked"}}
-	a := New(Params{Settings: func() config.Settings { return set }, Home: home, Hooks: told(logs)})
+	a := New(Params{Settings: func() config.Settings { return set }, Home: home})
+	a.hooks = told(logs)
 	for _, tt := range []struct {
 		name, conversation string
 		accounts           []string
@@ -88,7 +91,7 @@ func TestAgent_AccountsAndFolderOfAConversation(t *testing.T) {
 		{"none", "", nil, "", false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.accounts, a.Accounts(tt.conversation))
+			assert.Equal(t, tt.accounts, a.Launchers(tt.conversation))
 			folder, err := a.Folder(tt.conversation)
 			assert.Equal(t, tt.gone, err != nil)
 			assert.Equal(t, tt.folder, folder)
@@ -100,10 +103,10 @@ func TestAgent_SkillsOfTheFirstThatHasAny(t *testing.T) {
 	home := t.TempDir()
 	folder := filepath.Join(home, ".claude")
 	list := func(name string) string { return strings.ReplaceAll(listed, "%s", name) }
-	log(t, folder, "none", "{}\n")
-	log(t, folder, "boss", list("ship"))
-	log(t, filepath.Join(home, ".claude2"), "new", "{}\n")
-	log(t, filepath.Join(home, ".claude2"), "before", list("older"))
+	logOf(t, folder, "none", "{}\n")
+	logOf(t, folder, "boss", list("ship"))
+	logOf(t, filepath.Join(home, ".claude2"), "new", "{}\n")
+	logOf(t, filepath.Join(home, ".claude2"), "before", list("older"))
 	set := config.Settings{Claude: []string{"claude", "claude2=~/.claude2"}}
 	a := New(Params{Settings: func() config.Settings { return set }, Home: home})
 	for _, tt := range []struct {
@@ -126,7 +129,7 @@ func TestAgent_SkillsOfTheFirstThatHasAny(t *testing.T) {
 
 func TestAgent_SubagentSeen(t *testing.T) {
 	home := t.TempDir()
-	path := log(t, filepath.Join(home, ".claude"), "abab-1", "{}\n")
+	path := logOf(t, filepath.Join(home, ".claude"), "abab-1", "{}\n")
 	own := filepath.Join(filepath.Dir(path), "abab-1", "subagents", "agent-a1.jsonl")
 	require.NoError(t, os.MkdirAll(filepath.Dir(own), 0o750))
 	require.NoError(t, os.WriteFile(own, nil, 0o600))
@@ -136,4 +139,9 @@ func TestAgent_SubagentSeen(t *testing.T) {
 	for _, of := range [][2]string{{"abab-1", "a2"}, {"abab-1", ""}, {"abab-1", "../agent-a1"}, {"abab-2", "a1"}} {
 		assert.Zero(t, a.SubagentSeen(of[0], of[1]), of)
 	}
+}
+
+func TestLabels_HaveTheWordingOfOlderLogs(t *testing.T) {
+	assert.Equal(t, []string{words.LabelForwarded, words.LabelForwardedOnce}, labels.Forward)
+	assert.Subset(t, labels.Other, []string{words.LabelAsk, words.LabelAskOnce})
 }

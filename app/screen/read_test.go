@@ -67,7 +67,7 @@ func TestDriver_ReadGivesTheFormOfAQuestion(t *testing.T) {
 func TestDriver_ReadGivesTheFormOfAPermission(t *testing.T) {
 	inBubble(t, "", func(t *testing.T, f *fake) {
 		look := claudeLook()
-		f.turn.Calls = []screen.Call{{ID: "b", Name: "Bash", Command: touch}}
+		f.turn.Calls = []screen.Call{{ID: "b", Command: touch}}
 		f.shows(screens.Get("permission"), 1)
 		got, err := f.Read(t.Context(), look)
 		require.NoError(t, err)
@@ -91,7 +91,7 @@ func TestDriver_ReadGivesTheFormOfAPermission(t *testing.T) {
 		assert.Contains(t, got.Error, "cannot read the pane: ")
 		f.textErr = nil
 
-		f.turn.Calls[0].Name = "Edit"
+		f.turn.Calls[0].Command = ""
 		got, err = f.Read(t.Context(), look)
 		require.NoError(t, err)
 		assert.Contains(t, got.Error, "it is not a single shell command")
@@ -197,7 +197,7 @@ func TestDriver_KeysKeepTheWordsOfAQuestion(t *testing.T) {
 		})
 	}
 	inBubble(t, "about a call", func(t *testing.T, f *fake) {
-		f.turn.Calls = []screen.Call{{ID: "a", Name: "Agent"}}
+		f.turn.Calls = []screen.Call{{ID: "a", About: "An agent that Claude started asks this."}}
 		f.shows(screens.Get("cut_tool"), 1)
 		got := f.keys(t, claudeLook())
 		assert.Equal(t, []string{"Claude", "", "Do you want to proceed?", "", "An agent that Claude started asks this."}, asked(got))

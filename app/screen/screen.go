@@ -7,6 +7,7 @@ package screen
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 )
@@ -40,6 +41,7 @@ type Pane struct {
 	Session string
 	Slot    string // left or right
 	ID      string
+	Agent   string // the name of the agent there that works on tasks, "" for none and for one that is not known
 }
 
 // Agent is what runs in a pane, by the name the page shows for it.
@@ -51,6 +53,17 @@ const (
 	Codex  Agent = "Codex"
 	Agy    Agent = "agy"
 )
+
+// Named is the agent by the name that the record and the settings have for it. The dialogs of one that is none of the
+// above are not read.
+func Named(name string) Agent {
+	for _, a := range []Agent{Claude, Codex, Agy} {
+		if strings.EqualFold(string(a), name) {
+			return a
+		}
+	}
+	return Agent(name)
+}
 
 func (a Agent) claude() bool { return a == Claude }
 
@@ -77,11 +90,12 @@ type Turn struct {
 	Answered     func(call string) bool // whether a call has its result
 }
 
-// Call is a call of a tool. Command is that of a Bash one.
+// Call is a call of a tool.
 type Call struct {
 	ID      string
-	Name    string
-	Command string
+	Command string // of a shell call, "" for any other
+	About   string // what a prompt about this call asks when its screen does not tell, "" for nothing
+	Asks    string // the only question About belongs to, "" for any
 }
 
 // Question is one question of a dialog. Notes are the descriptions of its options, as many as those or none.

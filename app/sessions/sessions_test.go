@@ -40,16 +40,15 @@ func newRig(t *testing.T) *rig {
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	r := &rig{rules: "the rules", code: filepath.Join(root, "code"),
-		set: &config.Settings{Claude: []string{"claude"}, Codex: "codex", Agy: "agy", PermissionMode: "own", SupervisorEffort: "low", NewProjects: "hub", PanelSize: 95}}
+		set: &config.Settings{Claude: []string{"claude"}, Codex: "codex", Agy: "agy", PermissionMode: "own", SupervisorEffort: "low", WorkerAgent: "claude", SupervisorAgent: "claude", NewProjects: "hub", PanelSize: 95}}
 	r.app = agtermtest.Start(t, func(a *agtermtest.App) { a.Settle = 1; a.OnCommand = r.play })
 	settings := func() config.Settings { return *r.set }
 	home := filepath.Join(root, "home")
 	r.Sessions = New(Params{
-		Agent:    claude.New(claude.Params{Settings: settings, Home: home}),
+		Agents:   agent.NewRegistry(played{claude.New(claude.Params{Settings: settings, Home: home}), r}),
 		Agterm:   func(socket string) Agterm { return agterm.New(socket) },
 		Settings: settings,
-		Hooks:    &mocks.HooksMock{StatusFunc: func(string) string { return r.status }},
-		Words:    &mocks.WordsMock{SupervisorFunc: func() string { return r.rules }, ChatFunc: func() string { return "the chats" }},
+		Words:    &mocks.WordsMock{BriefFunc: func(agent.Agent) agent.Brief { return agent.Brief{Rules: r.rules, Chats: "the chats"} }},
 		Folder:   filepath.Join(root, "state"), Home: home,
 		Ready: func(context.Context) bool { return !r.bare },
 		Run: func(context.Context, string) ([]byte, error) {
@@ -59,7 +58,17 @@ func newRig(t *testing.T) *rig {
 	return r
 }
 
-func anAgent() agent.Agent { return claude.New(claude.Params{}) }
+// played is Claude Code with a status that the test sets.
+type played struct {
+	*claude.Agent
+	rig *rig
+}
+
+func (p played) Status(string) string { return p.rig.status }
+
+func anAgent(commands ...string) agent.Agent {
+	return claude.New(claude.Params{Settings: func() config.Settings { return config.Settings{Claude: commands} }})
+}
 
 func (r *rig) play(c agtermtest.Command) {
 	if c.Cmd != "session.restart" {

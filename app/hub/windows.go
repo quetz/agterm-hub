@@ -91,8 +91,8 @@ func (s *Server) start(ctx context.Context, h store.Hub) (*window, error) {
 	client := s.agterms.at(h.Socket)
 	life, end := context.WithCancel(s.life)
 	w := &window{server: s, hub: h, token: key, life: life, end: end, ended: make(chan struct{})}
-	w.Window = board.New(board.Params{Hub: h, Store: s.store, Agterm: client, Agent: s.agent, Hooks: s.broker,
-		Dialogs:  screen.New(panes{sessions.Terminal(client), client}, board.Turns{Agent: s.agent, Hooks: s.broker}, s.path("claims")),
+	w.Window = board.New(board.Params{Hub: h, Store: s.store, Agterm: client, Agents: s.agents,
+		Dialogs:  screen.New(panes{sessions.Terminal(client), client}, board.Turns{Agents: s.agents}, s.path("claims")),
 		Sessions: s.sessions, Center: s.sessions.Center(h, h.URL, stale), Items: s.forges, Summaries: s.summaries,
 		Images: images.New(filepath.Join(s.path("images"), h.Window), s.Home), Words: s.words, Settings: s.Config.Settings, Now: now, Since: s.began,
 		Others: func() []*board.Window { return s.beside(h) }, Finder: reveal, AgtermSettings: filepath.Join(s.Home, agtermSettings)})

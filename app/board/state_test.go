@@ -348,7 +348,7 @@ func TestWindow_TaskAChatStartedStandsUnderItsText(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		entry, chat := b.bAsks("fix both", 0)
 		for part, title := range []string{"the lexer", "the parser"} {
-			_, _, err := b.Store.Assign(b.ctx(), store.Assignment{Entry: entry, Part: 2 - part, Task: store.Task{Window: b.id, Project: b.project, Title: title}, Words: title})
+			_, _, err := b.Store.Assign(b.ctx(), store.Assignment{Entry: entry, Part: 2 - part, Task: store.Task{Window: b.id, Agent: "claude", Project: b.project, Title: title}, Words: title})
 			require.NoError(t, err)
 		}
 		b.round()

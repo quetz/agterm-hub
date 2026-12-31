@@ -10,7 +10,7 @@ import (
 )
 
 func TestChange_String(t *testing.T) {
-	cmd := Command{Program: "/bin/claude", ConfigDir: "/home/user/my claude", Args: []string{"plugin", "marketplace", "add", "/a b"}}
+	cmd := Command{Program: "/bin/claude", Env: []string{"CONFIG=/home/user/my claude", "OTHER="}, Args: []string{"plugin", "marketplace", "add", "/a b"}}
 	tests := []struct {
 		change Change
 		want   string
@@ -21,7 +21,7 @@ func TestChange_String(t *testing.T) {
 		{Change{Kind: Delete, Path: "/a"}, "delete /a"},
 		{Change{Kind: Leave, Path: "/a"}, "leave alone /a"},
 		{Change{Kind: Start, Path: "/a", Command: cmd},
-			"run CLAUDE_CONFIG_DIR='/home/user/my claude' /bin/claude plugin marketplace add '/a b'"},
+			"run CONFIG='/home/user/my claude' /bin/claude plugin marketplace add '/a b'"},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.change.Kind), func(t *testing.T) { assert.Equal(t, tt.want, tt.change.String()) })
@@ -45,10 +45,9 @@ func TestSetup_ApplyLooksAgainAtTheUsersFiles(t *testing.T) {
 
 func TestSetup_ApplyGoesOnAfterAnError(t *testing.T) {
 	d := newDesk(t)
-	d.failing = "marketplace add"
+	d.failing = "add"
 	plan, err := d.Plan(t.Context())
 	require.NoError(t, err)
-	d.claudes[""].market = d.pluginFolder()
 	require.ErrorContains(t, d.Apply(t.Context(), plan), "the command failed: it broke")
 	assert.Contains(t, d.text(filepath.Join(d.conf, keymapFile)), marker)
 	info, err := os.Stat(d.receiptPath())

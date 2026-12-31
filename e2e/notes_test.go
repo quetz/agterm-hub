@@ -166,7 +166,7 @@ func TestNotes_ALongOneThatTakesThePlaceOfAnotherOpensAtItsStart(t *testing.T) {
 	p.until("document.querySelectorAll('#asked p').length === 20")
 	p.eval("document.getElementById('asked').scrollTop = 9999")
 	p.noNews(func() {
-		h.post("/api/hide-said", map[string]any{"entry": h.newest(store.AuthorClaude).ID})
+		h.post("/api/hide-said", map[string]any{"entry": h.newest(store.AuthorSupervisor).ID})
 		h.tells("note", about, paragraphs("other", 12))
 	})
 	p.until("document.querySelectorAll('#asked p').length === 12")

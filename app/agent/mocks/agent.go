@@ -16,11 +16,26 @@ import (
 //
 //		// make and configure a mocked agent.Agent
 //		mockedAgent := &AgentMock{
-//			AccountsFunc: func(conversation string) []string {
-//				panic("mock out the Accounts method")
+//			AddPromptFunc: func(role agent.Role) string {
+//				panic("mock out the AddPrompt method")
+//			},
+//			AgainFunc: func(program string) string {
+//				panic("mock out the Again method")
+//			},
+//			AnswerFunc: func(id string, answers []agent.Answer) error {
+//				panic("mock out the Answer method")
 //			},
 //			CommandFunc: func(l agent.Launch) string {
 //				panic("mock out the Command method")
+//			},
+//			ConversationFunc: func(pane string) string {
+//				panic("mock out the Conversation method")
+//			},
+//			CutOffFunc: func(pane string, turn agent.Turn, typed float64) bool {
+//				panic("mock out the CutOff method")
+//			},
+//			DropFunc: func(id string)  {
+//				panic("mock out the Drop method")
 //			},
 //			FactsFunc: func(ctx context.Context, conversations []string, spans []agent.Span) (agent.Facts, bool, error) {
 //				panic("mock out the Facts method")
@@ -28,20 +43,59 @@ import (
 //			FolderFunc: func(conversation string) (string, error) {
 //				panic("mock out the Folder method")
 //			},
+//			InsteadFunc: func(l agent.Limits) map[string]string {
+//				panic("mock out the Instead method")
+//			},
+//			InteractiveFunc: func(entrypoint string) bool {
+//				panic("mock out the Interactive method")
+//			},
+//			LauncherFunc: func(ctx context.Context, program string, limits func(ctx context.Context) (agent.Limits, error)) (string, error) {
+//				panic("mock out the Launcher method")
+//			},
+//			LaunchersFunc: func(conversation string) []string {
+//				panic("mock out the Launchers method")
+//			},
+//			ListensFunc: func(pane string) bool {
+//				panic("mock out the Listens method")
+//			},
+//			NameFunc: func() string {
+//				panic("mock out the Name method")
+//			},
+//			NotifyFunc: func(pane string, wake bool)  {
+//				panic("mock out the Notify method")
+//			},
+//			PendingFunc: func(conversation string) (agent.Pending, bool) {
+//				panic("mock out the Pending method")
+//			},
+//			PermissionsFunc: func(conversation string) []agent.Permission {
+//				panic("mock out the Permissions method")
+//			},
 //			ReadinessFunc: func(ctx context.Context, t agent.Terminal) (agent.Readiness, error) {
 //				panic("mock out the Readiness method")
 //			},
 //			RecordFunc: func(conversation string) string {
 //				panic("mock out the Record method")
 //			},
+//			RunsFunc: func(program string) bool {
+//				panic("mock out the Runs method")
+//			},
+//			SkillUseFunc: func(text string) (string, bool) {
+//				panic("mock out the SkillUse method")
+//			},
 //			SkillsFunc: func(conversations ...string) ([]agent.Skill, error) {
 //				panic("mock out the Skills method")
+//			},
+//			StatusFunc: func(session string) string {
+//				panic("mock out the Status method")
 //			},
 //			SubagentSeenFunc: func(conversation string, subagent string) float64 {
 //				panic("mock out the SubagentSeen method")
 //			},
-//			SupervisorFunc: func(account string, b agent.Brief) (agent.Supervisor, error) {
+//			SupervisorFunc: func(had string, b agent.Brief) (agent.Supervisor, error) {
 //				panic("mock out the Supervisor method")
+//			},
+//			TakesFunc: func(pane string, turn agent.Turn) bool {
+//				panic("mock out the Takes method")
 //			},
 //			TurnFunc: func(conversation string, typed bool) (agent.Turn, error) {
 //				panic("mock out the Turn method")
@@ -53,11 +107,26 @@ import (
 //
 //	}
 type AgentMock struct {
-	// AccountsFunc mocks the Accounts method.
-	AccountsFunc func(conversation string) []string
+	// AddPromptFunc mocks the AddPrompt method.
+	AddPromptFunc func(role agent.Role) string
+
+	// AgainFunc mocks the Again method.
+	AgainFunc func(program string) string
+
+	// AnswerFunc mocks the Answer method.
+	AnswerFunc func(id string, answers []agent.Answer) error
 
 	// CommandFunc mocks the Command method.
 	CommandFunc func(l agent.Launch) string
+
+	// ConversationFunc mocks the Conversation method.
+	ConversationFunc func(pane string) string
+
+	// CutOffFunc mocks the CutOff method.
+	CutOffFunc func(pane string, turn agent.Turn, typed float64) bool
+
+	// DropFunc mocks the Drop method.
+	DropFunc func(id string)
 
 	// FactsFunc mocks the Facts method.
 	FactsFunc func(ctx context.Context, conversations []string, spans []agent.Span) (agent.Facts, bool, error)
@@ -65,35 +134,105 @@ type AgentMock struct {
 	// FolderFunc mocks the Folder method.
 	FolderFunc func(conversation string) (string, error)
 
+	// InsteadFunc mocks the Instead method.
+	InsteadFunc func(l agent.Limits) map[string]string
+
+	// InteractiveFunc mocks the Interactive method.
+	InteractiveFunc func(entrypoint string) bool
+
+	// LauncherFunc mocks the Launcher method.
+	LauncherFunc func(ctx context.Context, program string, limits func(ctx context.Context) (agent.Limits, error)) (string, error)
+
+	// LaunchersFunc mocks the Launchers method.
+	LaunchersFunc func(conversation string) []string
+
+	// ListensFunc mocks the Listens method.
+	ListensFunc func(pane string) bool
+
+	// NameFunc mocks the Name method.
+	NameFunc func() string
+
+	// NotifyFunc mocks the Notify method.
+	NotifyFunc func(pane string, wake bool)
+
+	// PendingFunc mocks the Pending method.
+	PendingFunc func(conversation string) (agent.Pending, bool)
+
+	// PermissionsFunc mocks the Permissions method.
+	PermissionsFunc func(conversation string) []agent.Permission
+
 	// ReadinessFunc mocks the Readiness method.
 	ReadinessFunc func(ctx context.Context, t agent.Terminal) (agent.Readiness, error)
 
 	// RecordFunc mocks the Record method.
 	RecordFunc func(conversation string) string
 
+	// RunsFunc mocks the Runs method.
+	RunsFunc func(program string) bool
+
+	// SkillUseFunc mocks the SkillUse method.
+	SkillUseFunc func(text string) (string, bool)
+
 	// SkillsFunc mocks the Skills method.
 	SkillsFunc func(conversations ...string) ([]agent.Skill, error)
+
+	// StatusFunc mocks the Status method.
+	StatusFunc func(session string) string
 
 	// SubagentSeenFunc mocks the SubagentSeen method.
 	SubagentSeenFunc func(conversation string, subagent string) float64
 
 	// SupervisorFunc mocks the Supervisor method.
-	SupervisorFunc func(account string, b agent.Brief) (agent.Supervisor, error)
+	SupervisorFunc func(had string, b agent.Brief) (agent.Supervisor, error)
+
+	// TakesFunc mocks the Takes method.
+	TakesFunc func(pane string, turn agent.Turn) bool
 
 	// TurnFunc mocks the Turn method.
 	TurnFunc func(conversation string, typed bool) (agent.Turn, error)
 
 	// calls tracks calls to the methods.
 	calls struct {
-		// Accounts holds details about calls to the Accounts method.
-		Accounts []struct {
-			// Conversation is the conversation argument value.
-			Conversation string
+		// AddPrompt holds details about calls to the AddPrompt method.
+		AddPrompt []struct {
+			// Role is the role argument value.
+			Role agent.Role
+		}
+		// Again holds details about calls to the Again method.
+		Again []struct {
+			// Program is the program argument value.
+			Program string
+		}
+		// Answer holds details about calls to the Answer method.
+		Answer []struct {
+			// ID is the id argument value.
+			ID string
+			// Answers is the answers argument value.
+			Answers []agent.Answer
 		}
 		// Command holds details about calls to the Command method.
 		Command []struct {
 			// L is the l argument value.
 			L agent.Launch
+		}
+		// Conversation holds details about calls to the Conversation method.
+		Conversation []struct {
+			// Pane is the pane argument value.
+			Pane string
+		}
+		// CutOff holds details about calls to the CutOff method.
+		CutOff []struct {
+			// Pane is the pane argument value.
+			Pane string
+			// Turn is the turn argument value.
+			Turn agent.Turn
+			// Typed is the typed argument value.
+			Typed float64
+		}
+		// Drop holds details about calls to the Drop method.
+		Drop []struct {
+			// ID is the id argument value.
+			ID string
 		}
 		// Facts holds details about calls to the Facts method.
 		Facts []struct {
@@ -109,6 +248,55 @@ type AgentMock struct {
 			// Conversation is the conversation argument value.
 			Conversation string
 		}
+		// Instead holds details about calls to the Instead method.
+		Instead []struct {
+			// L is the l argument value.
+			L agent.Limits
+		}
+		// Interactive holds details about calls to the Interactive method.
+		Interactive []struct {
+			// Entrypoint is the entrypoint argument value.
+			Entrypoint string
+		}
+		// Launcher holds details about calls to the Launcher method.
+		Launcher []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Program is the program argument value.
+			Program string
+			// Limits is the limits argument value.
+			Limits func(ctx context.Context) (agent.Limits, error)
+		}
+		// Launchers holds details about calls to the Launchers method.
+		Launchers []struct {
+			// Conversation is the conversation argument value.
+			Conversation string
+		}
+		// Listens holds details about calls to the Listens method.
+		Listens []struct {
+			// Pane is the pane argument value.
+			Pane string
+		}
+		// Name holds details about calls to the Name method.
+		Name []struct {
+		}
+		// Notify holds details about calls to the Notify method.
+		Notify []struct {
+			// Pane is the pane argument value.
+			Pane string
+			// Wake is the wake argument value.
+			Wake bool
+		}
+		// Pending holds details about calls to the Pending method.
+		Pending []struct {
+			// Conversation is the conversation argument value.
+			Conversation string
+		}
+		// Permissions holds details about calls to the Permissions method.
+		Permissions []struct {
+			// Conversation is the conversation argument value.
+			Conversation string
+		}
 		// Readiness holds details about calls to the Readiness method.
 		Readiness []struct {
 			// Ctx is the ctx argument value.
@@ -121,10 +309,25 @@ type AgentMock struct {
 			// Conversation is the conversation argument value.
 			Conversation string
 		}
+		// Runs holds details about calls to the Runs method.
+		Runs []struct {
+			// Program is the program argument value.
+			Program string
+		}
+		// SkillUse holds details about calls to the SkillUse method.
+		SkillUse []struct {
+			// Text is the text argument value.
+			Text string
+		}
 		// Skills holds details about calls to the Skills method.
 		Skills []struct {
 			// Conversations is the conversations argument value.
 			Conversations []string
+		}
+		// Status holds details about calls to the Status method.
+		Status []struct {
+			// Session is the session argument value.
+			Session string
 		}
 		// SubagentSeen holds details about calls to the SubagentSeen method.
 		SubagentSeen []struct {
@@ -135,10 +338,17 @@ type AgentMock struct {
 		}
 		// Supervisor holds details about calls to the Supervisor method.
 		Supervisor []struct {
-			// Account is the account argument value.
-			Account string
+			// Had is the had argument value.
+			Had string
 			// B is the b argument value.
 			B agent.Brief
+		}
+		// Takes holds details about calls to the Takes method.
+		Takes []struct {
+			// Pane is the pane argument value.
+			Pane string
+			// Turn is the turn argument value.
+			Turn agent.Turn
 		}
 		// Turn holds details about calls to the Turn method.
 		Turn []struct {
@@ -148,47 +358,133 @@ type AgentMock struct {
 			Typed bool
 		}
 	}
-	lockAccounts     sync.RWMutex
+	lockAddPrompt    sync.RWMutex
+	lockAgain        sync.RWMutex
+	lockAnswer       sync.RWMutex
 	lockCommand      sync.RWMutex
+	lockConversation sync.RWMutex
+	lockCutOff       sync.RWMutex
+	lockDrop         sync.RWMutex
 	lockFacts        sync.RWMutex
 	lockFolder       sync.RWMutex
+	lockInstead      sync.RWMutex
+	lockInteractive  sync.RWMutex
+	lockLauncher     sync.RWMutex
+	lockLaunchers    sync.RWMutex
+	lockListens      sync.RWMutex
+	lockName         sync.RWMutex
+	lockNotify       sync.RWMutex
+	lockPending      sync.RWMutex
+	lockPermissions  sync.RWMutex
 	lockReadiness    sync.RWMutex
 	lockRecord       sync.RWMutex
+	lockRuns         sync.RWMutex
+	lockSkillUse     sync.RWMutex
 	lockSkills       sync.RWMutex
+	lockStatus       sync.RWMutex
 	lockSubagentSeen sync.RWMutex
 	lockSupervisor   sync.RWMutex
+	lockTakes        sync.RWMutex
 	lockTurn         sync.RWMutex
 }
 
-// Accounts calls AccountsFunc.
-func (mock *AgentMock) Accounts(conversation string) []string {
-	if mock.AccountsFunc == nil {
-		panic("AgentMock.AccountsFunc: method is nil but Agent.Accounts was just called")
+// AddPrompt calls AddPromptFunc.
+func (mock *AgentMock) AddPrompt(role agent.Role) string {
+	if mock.AddPromptFunc == nil {
+		panic("AgentMock.AddPromptFunc: method is nil but Agent.AddPrompt was just called")
 	}
 	callInfo := struct {
-		Conversation string
+		Role agent.Role
 	}{
-		Conversation: conversation,
+		Role: role,
 	}
-	mock.lockAccounts.Lock()
-	mock.calls.Accounts = append(mock.calls.Accounts, callInfo)
-	mock.lockAccounts.Unlock()
-	return mock.AccountsFunc(conversation)
+	mock.lockAddPrompt.Lock()
+	mock.calls.AddPrompt = append(mock.calls.AddPrompt, callInfo)
+	mock.lockAddPrompt.Unlock()
+	return mock.AddPromptFunc(role)
 }
 
-// AccountsCalls gets all the calls that were made to Accounts.
+// AddPromptCalls gets all the calls that were made to AddPrompt.
 // Check the length with:
 //
-//	len(mockedAgent.AccountsCalls())
-func (mock *AgentMock) AccountsCalls() []struct {
-	Conversation string
+//	len(mockedAgent.AddPromptCalls())
+func (mock *AgentMock) AddPromptCalls() []struct {
+	Role agent.Role
 } {
 	var calls []struct {
-		Conversation string
+		Role agent.Role
 	}
-	mock.lockAccounts.RLock()
-	calls = mock.calls.Accounts
-	mock.lockAccounts.RUnlock()
+	mock.lockAddPrompt.RLock()
+	calls = mock.calls.AddPrompt
+	mock.lockAddPrompt.RUnlock()
+	return calls
+}
+
+// Again calls AgainFunc.
+func (mock *AgentMock) Again(program string) string {
+	if mock.AgainFunc == nil {
+		panic("AgentMock.AgainFunc: method is nil but Agent.Again was just called")
+	}
+	callInfo := struct {
+		Program string
+	}{
+		Program: program,
+	}
+	mock.lockAgain.Lock()
+	mock.calls.Again = append(mock.calls.Again, callInfo)
+	mock.lockAgain.Unlock()
+	return mock.AgainFunc(program)
+}
+
+// AgainCalls gets all the calls that were made to Again.
+// Check the length with:
+//
+//	len(mockedAgent.AgainCalls())
+func (mock *AgentMock) AgainCalls() []struct {
+	Program string
+} {
+	var calls []struct {
+		Program string
+	}
+	mock.lockAgain.RLock()
+	calls = mock.calls.Again
+	mock.lockAgain.RUnlock()
+	return calls
+}
+
+// Answer calls AnswerFunc.
+func (mock *AgentMock) Answer(id string, answers []agent.Answer) error {
+	if mock.AnswerFunc == nil {
+		panic("AgentMock.AnswerFunc: method is nil but Agent.Answer was just called")
+	}
+	callInfo := struct {
+		ID      string
+		Answers []agent.Answer
+	}{
+		ID:      id,
+		Answers: answers,
+	}
+	mock.lockAnswer.Lock()
+	mock.calls.Answer = append(mock.calls.Answer, callInfo)
+	mock.lockAnswer.Unlock()
+	return mock.AnswerFunc(id, answers)
+}
+
+// AnswerCalls gets all the calls that were made to Answer.
+// Check the length with:
+//
+//	len(mockedAgent.AnswerCalls())
+func (mock *AgentMock) AnswerCalls() []struct {
+	ID      string
+	Answers []agent.Answer
+} {
+	var calls []struct {
+		ID      string
+		Answers []agent.Answer
+	}
+	mock.lockAnswer.RLock()
+	calls = mock.calls.Answer
+	mock.lockAnswer.RUnlock()
 	return calls
 }
 
@@ -221,6 +517,110 @@ func (mock *AgentMock) CommandCalls() []struct {
 	mock.lockCommand.RLock()
 	calls = mock.calls.Command
 	mock.lockCommand.RUnlock()
+	return calls
+}
+
+// Conversation calls ConversationFunc.
+func (mock *AgentMock) Conversation(pane string) string {
+	if mock.ConversationFunc == nil {
+		panic("AgentMock.ConversationFunc: method is nil but Agent.Conversation was just called")
+	}
+	callInfo := struct {
+		Pane string
+	}{
+		Pane: pane,
+	}
+	mock.lockConversation.Lock()
+	mock.calls.Conversation = append(mock.calls.Conversation, callInfo)
+	mock.lockConversation.Unlock()
+	return mock.ConversationFunc(pane)
+}
+
+// ConversationCalls gets all the calls that were made to Conversation.
+// Check the length with:
+//
+//	len(mockedAgent.ConversationCalls())
+func (mock *AgentMock) ConversationCalls() []struct {
+	Pane string
+} {
+	var calls []struct {
+		Pane string
+	}
+	mock.lockConversation.RLock()
+	calls = mock.calls.Conversation
+	mock.lockConversation.RUnlock()
+	return calls
+}
+
+// CutOff calls CutOffFunc.
+func (mock *AgentMock) CutOff(pane string, turn agent.Turn, typed float64) bool {
+	if mock.CutOffFunc == nil {
+		panic("AgentMock.CutOffFunc: method is nil but Agent.CutOff was just called")
+	}
+	callInfo := struct {
+		Pane  string
+		Turn  agent.Turn
+		Typed float64
+	}{
+		Pane:  pane,
+		Turn:  turn,
+		Typed: typed,
+	}
+	mock.lockCutOff.Lock()
+	mock.calls.CutOff = append(mock.calls.CutOff, callInfo)
+	mock.lockCutOff.Unlock()
+	return mock.CutOffFunc(pane, turn, typed)
+}
+
+// CutOffCalls gets all the calls that were made to CutOff.
+// Check the length with:
+//
+//	len(mockedAgent.CutOffCalls())
+func (mock *AgentMock) CutOffCalls() []struct {
+	Pane  string
+	Turn  agent.Turn
+	Typed float64
+} {
+	var calls []struct {
+		Pane  string
+		Turn  agent.Turn
+		Typed float64
+	}
+	mock.lockCutOff.RLock()
+	calls = mock.calls.CutOff
+	mock.lockCutOff.RUnlock()
+	return calls
+}
+
+// Drop calls DropFunc.
+func (mock *AgentMock) Drop(id string) {
+	if mock.DropFunc == nil {
+		panic("AgentMock.DropFunc: method is nil but Agent.Drop was just called")
+	}
+	callInfo := struct {
+		ID string
+	}{
+		ID: id,
+	}
+	mock.lockDrop.Lock()
+	mock.calls.Drop = append(mock.calls.Drop, callInfo)
+	mock.lockDrop.Unlock()
+	mock.DropFunc(id)
+}
+
+// DropCalls gets all the calls that were made to Drop.
+// Check the length with:
+//
+//	len(mockedAgent.DropCalls())
+func (mock *AgentMock) DropCalls() []struct {
+	ID string
+} {
+	var calls []struct {
+		ID string
+	}
+	mock.lockDrop.RLock()
+	calls = mock.calls.Drop
+	mock.lockDrop.RUnlock()
 	return calls
 }
 
@@ -296,6 +696,301 @@ func (mock *AgentMock) FolderCalls() []struct {
 	return calls
 }
 
+// Instead calls InsteadFunc.
+func (mock *AgentMock) Instead(l agent.Limits) map[string]string {
+	if mock.InsteadFunc == nil {
+		panic("AgentMock.InsteadFunc: method is nil but Agent.Instead was just called")
+	}
+	callInfo := struct {
+		L agent.Limits
+	}{
+		L: l,
+	}
+	mock.lockInstead.Lock()
+	mock.calls.Instead = append(mock.calls.Instead, callInfo)
+	mock.lockInstead.Unlock()
+	return mock.InsteadFunc(l)
+}
+
+// InsteadCalls gets all the calls that were made to Instead.
+// Check the length with:
+//
+//	len(mockedAgent.InsteadCalls())
+func (mock *AgentMock) InsteadCalls() []struct {
+	L agent.Limits
+} {
+	var calls []struct {
+		L agent.Limits
+	}
+	mock.lockInstead.RLock()
+	calls = mock.calls.Instead
+	mock.lockInstead.RUnlock()
+	return calls
+}
+
+// Interactive calls InteractiveFunc.
+func (mock *AgentMock) Interactive(entrypoint string) bool {
+	if mock.InteractiveFunc == nil {
+		panic("AgentMock.InteractiveFunc: method is nil but Agent.Interactive was just called")
+	}
+	callInfo := struct {
+		Entrypoint string
+	}{
+		Entrypoint: entrypoint,
+	}
+	mock.lockInteractive.Lock()
+	mock.calls.Interactive = append(mock.calls.Interactive, callInfo)
+	mock.lockInteractive.Unlock()
+	return mock.InteractiveFunc(entrypoint)
+}
+
+// InteractiveCalls gets all the calls that were made to Interactive.
+// Check the length with:
+//
+//	len(mockedAgent.InteractiveCalls())
+func (mock *AgentMock) InteractiveCalls() []struct {
+	Entrypoint string
+} {
+	var calls []struct {
+		Entrypoint string
+	}
+	mock.lockInteractive.RLock()
+	calls = mock.calls.Interactive
+	mock.lockInteractive.RUnlock()
+	return calls
+}
+
+// Launcher calls LauncherFunc.
+func (mock *AgentMock) Launcher(ctx context.Context, program string, limits func(ctx context.Context) (agent.Limits, error)) (string, error) {
+	if mock.LauncherFunc == nil {
+		panic("AgentMock.LauncherFunc: method is nil but Agent.Launcher was just called")
+	}
+	callInfo := struct {
+		Ctx     context.Context
+		Program string
+		Limits  func(ctx context.Context) (agent.Limits, error)
+	}{
+		Ctx:     ctx,
+		Program: program,
+		Limits:  limits,
+	}
+	mock.lockLauncher.Lock()
+	mock.calls.Launcher = append(mock.calls.Launcher, callInfo)
+	mock.lockLauncher.Unlock()
+	return mock.LauncherFunc(ctx, program, limits)
+}
+
+// LauncherCalls gets all the calls that were made to Launcher.
+// Check the length with:
+//
+//	len(mockedAgent.LauncherCalls())
+func (mock *AgentMock) LauncherCalls() []struct {
+	Ctx     context.Context
+	Program string
+	Limits  func(ctx context.Context) (agent.Limits, error)
+} {
+	var calls []struct {
+		Ctx     context.Context
+		Program string
+		Limits  func(ctx context.Context) (agent.Limits, error)
+	}
+	mock.lockLauncher.RLock()
+	calls = mock.calls.Launcher
+	mock.lockLauncher.RUnlock()
+	return calls
+}
+
+// Launchers calls LaunchersFunc.
+func (mock *AgentMock) Launchers(conversation string) []string {
+	if mock.LaunchersFunc == nil {
+		panic("AgentMock.LaunchersFunc: method is nil but Agent.Launchers was just called")
+	}
+	callInfo := struct {
+		Conversation string
+	}{
+		Conversation: conversation,
+	}
+	mock.lockLaunchers.Lock()
+	mock.calls.Launchers = append(mock.calls.Launchers, callInfo)
+	mock.lockLaunchers.Unlock()
+	return mock.LaunchersFunc(conversation)
+}
+
+// LaunchersCalls gets all the calls that were made to Launchers.
+// Check the length with:
+//
+//	len(mockedAgent.LaunchersCalls())
+func (mock *AgentMock) LaunchersCalls() []struct {
+	Conversation string
+} {
+	var calls []struct {
+		Conversation string
+	}
+	mock.lockLaunchers.RLock()
+	calls = mock.calls.Launchers
+	mock.lockLaunchers.RUnlock()
+	return calls
+}
+
+// Listens calls ListensFunc.
+func (mock *AgentMock) Listens(pane string) bool {
+	if mock.ListensFunc == nil {
+		panic("AgentMock.ListensFunc: method is nil but Agent.Listens was just called")
+	}
+	callInfo := struct {
+		Pane string
+	}{
+		Pane: pane,
+	}
+	mock.lockListens.Lock()
+	mock.calls.Listens = append(mock.calls.Listens, callInfo)
+	mock.lockListens.Unlock()
+	return mock.ListensFunc(pane)
+}
+
+// ListensCalls gets all the calls that were made to Listens.
+// Check the length with:
+//
+//	len(mockedAgent.ListensCalls())
+func (mock *AgentMock) ListensCalls() []struct {
+	Pane string
+} {
+	var calls []struct {
+		Pane string
+	}
+	mock.lockListens.RLock()
+	calls = mock.calls.Listens
+	mock.lockListens.RUnlock()
+	return calls
+}
+
+// Name calls NameFunc.
+func (mock *AgentMock) Name() string {
+	if mock.NameFunc == nil {
+		panic("AgentMock.NameFunc: method is nil but Agent.Name was just called")
+	}
+	callInfo := struct {
+	}{}
+	mock.lockName.Lock()
+	mock.calls.Name = append(mock.calls.Name, callInfo)
+	mock.lockName.Unlock()
+	return mock.NameFunc()
+}
+
+// NameCalls gets all the calls that were made to Name.
+// Check the length with:
+//
+//	len(mockedAgent.NameCalls())
+func (mock *AgentMock) NameCalls() []struct {
+} {
+	var calls []struct {
+	}
+	mock.lockName.RLock()
+	calls = mock.calls.Name
+	mock.lockName.RUnlock()
+	return calls
+}
+
+// Notify calls NotifyFunc.
+func (mock *AgentMock) Notify(pane string, wake bool) {
+	if mock.NotifyFunc == nil {
+		panic("AgentMock.NotifyFunc: method is nil but Agent.Notify was just called")
+	}
+	callInfo := struct {
+		Pane string
+		Wake bool
+	}{
+		Pane: pane,
+		Wake: wake,
+	}
+	mock.lockNotify.Lock()
+	mock.calls.Notify = append(mock.calls.Notify, callInfo)
+	mock.lockNotify.Unlock()
+	mock.NotifyFunc(pane, wake)
+}
+
+// NotifyCalls gets all the calls that were made to Notify.
+// Check the length with:
+//
+//	len(mockedAgent.NotifyCalls())
+func (mock *AgentMock) NotifyCalls() []struct {
+	Pane string
+	Wake bool
+} {
+	var calls []struct {
+		Pane string
+		Wake bool
+	}
+	mock.lockNotify.RLock()
+	calls = mock.calls.Notify
+	mock.lockNotify.RUnlock()
+	return calls
+}
+
+// Pending calls PendingFunc.
+func (mock *AgentMock) Pending(conversation string) (agent.Pending, bool) {
+	if mock.PendingFunc == nil {
+		panic("AgentMock.PendingFunc: method is nil but Agent.Pending was just called")
+	}
+	callInfo := struct {
+		Conversation string
+	}{
+		Conversation: conversation,
+	}
+	mock.lockPending.Lock()
+	mock.calls.Pending = append(mock.calls.Pending, callInfo)
+	mock.lockPending.Unlock()
+	return mock.PendingFunc(conversation)
+}
+
+// PendingCalls gets all the calls that were made to Pending.
+// Check the length with:
+//
+//	len(mockedAgent.PendingCalls())
+func (mock *AgentMock) PendingCalls() []struct {
+	Conversation string
+} {
+	var calls []struct {
+		Conversation string
+	}
+	mock.lockPending.RLock()
+	calls = mock.calls.Pending
+	mock.lockPending.RUnlock()
+	return calls
+}
+
+// Permissions calls PermissionsFunc.
+func (mock *AgentMock) Permissions(conversation string) []agent.Permission {
+	if mock.PermissionsFunc == nil {
+		panic("AgentMock.PermissionsFunc: method is nil but Agent.Permissions was just called")
+	}
+	callInfo := struct {
+		Conversation string
+	}{
+		Conversation: conversation,
+	}
+	mock.lockPermissions.Lock()
+	mock.calls.Permissions = append(mock.calls.Permissions, callInfo)
+	mock.lockPermissions.Unlock()
+	return mock.PermissionsFunc(conversation)
+}
+
+// PermissionsCalls gets all the calls that were made to Permissions.
+// Check the length with:
+//
+//	len(mockedAgent.PermissionsCalls())
+func (mock *AgentMock) PermissionsCalls() []struct {
+	Conversation string
+} {
+	var calls []struct {
+		Conversation string
+	}
+	mock.lockPermissions.RLock()
+	calls = mock.calls.Permissions
+	mock.lockPermissions.RUnlock()
+	return calls
+}
+
 // Readiness calls ReadinessFunc.
 func (mock *AgentMock) Readiness(ctx context.Context, t agent.Terminal) (agent.Readiness, error) {
 	if mock.ReadinessFunc == nil {
@@ -364,6 +1059,70 @@ func (mock *AgentMock) RecordCalls() []struct {
 	return calls
 }
 
+// Runs calls RunsFunc.
+func (mock *AgentMock) Runs(program string) bool {
+	if mock.RunsFunc == nil {
+		panic("AgentMock.RunsFunc: method is nil but Agent.Runs was just called")
+	}
+	callInfo := struct {
+		Program string
+	}{
+		Program: program,
+	}
+	mock.lockRuns.Lock()
+	mock.calls.Runs = append(mock.calls.Runs, callInfo)
+	mock.lockRuns.Unlock()
+	return mock.RunsFunc(program)
+}
+
+// RunsCalls gets all the calls that were made to Runs.
+// Check the length with:
+//
+//	len(mockedAgent.RunsCalls())
+func (mock *AgentMock) RunsCalls() []struct {
+	Program string
+} {
+	var calls []struct {
+		Program string
+	}
+	mock.lockRuns.RLock()
+	calls = mock.calls.Runs
+	mock.lockRuns.RUnlock()
+	return calls
+}
+
+// SkillUse calls SkillUseFunc.
+func (mock *AgentMock) SkillUse(text string) (string, bool) {
+	if mock.SkillUseFunc == nil {
+		panic("AgentMock.SkillUseFunc: method is nil but Agent.SkillUse was just called")
+	}
+	callInfo := struct {
+		Text string
+	}{
+		Text: text,
+	}
+	mock.lockSkillUse.Lock()
+	mock.calls.SkillUse = append(mock.calls.SkillUse, callInfo)
+	mock.lockSkillUse.Unlock()
+	return mock.SkillUseFunc(text)
+}
+
+// SkillUseCalls gets all the calls that were made to SkillUse.
+// Check the length with:
+//
+//	len(mockedAgent.SkillUseCalls())
+func (mock *AgentMock) SkillUseCalls() []struct {
+	Text string
+} {
+	var calls []struct {
+		Text string
+	}
+	mock.lockSkillUse.RLock()
+	calls = mock.calls.SkillUse
+	mock.lockSkillUse.RUnlock()
+	return calls
+}
+
 // Skills calls SkillsFunc.
 func (mock *AgentMock) Skills(conversations ...string) ([]agent.Skill, error) {
 	if mock.SkillsFunc == nil {
@@ -393,6 +1152,38 @@ func (mock *AgentMock) SkillsCalls() []struct {
 	mock.lockSkills.RLock()
 	calls = mock.calls.Skills
 	mock.lockSkills.RUnlock()
+	return calls
+}
+
+// Status calls StatusFunc.
+func (mock *AgentMock) Status(session string) string {
+	if mock.StatusFunc == nil {
+		panic("AgentMock.StatusFunc: method is nil but Agent.Status was just called")
+	}
+	callInfo := struct {
+		Session string
+	}{
+		Session: session,
+	}
+	mock.lockStatus.Lock()
+	mock.calls.Status = append(mock.calls.Status, callInfo)
+	mock.lockStatus.Unlock()
+	return mock.StatusFunc(session)
+}
+
+// StatusCalls gets all the calls that were made to Status.
+// Check the length with:
+//
+//	len(mockedAgent.StatusCalls())
+func (mock *AgentMock) StatusCalls() []struct {
+	Session string
+} {
+	var calls []struct {
+		Session string
+	}
+	mock.lockStatus.RLock()
+	calls = mock.calls.Status
+	mock.lockStatus.RUnlock()
 	return calls
 }
 
@@ -433,21 +1224,21 @@ func (mock *AgentMock) SubagentSeenCalls() []struct {
 }
 
 // Supervisor calls SupervisorFunc.
-func (mock *AgentMock) Supervisor(account string, b agent.Brief) (agent.Supervisor, error) {
+func (mock *AgentMock) Supervisor(had string, b agent.Brief) (agent.Supervisor, error) {
 	if mock.SupervisorFunc == nil {
 		panic("AgentMock.SupervisorFunc: method is nil but Agent.Supervisor was just called")
 	}
 	callInfo := struct {
-		Account string
-		B       agent.Brief
+		Had string
+		B   agent.Brief
 	}{
-		Account: account,
-		B:       b,
+		Had: had,
+		B:   b,
 	}
 	mock.lockSupervisor.Lock()
 	mock.calls.Supervisor = append(mock.calls.Supervisor, callInfo)
 	mock.lockSupervisor.Unlock()
-	return mock.SupervisorFunc(account, b)
+	return mock.SupervisorFunc(had, b)
 }
 
 // SupervisorCalls gets all the calls that were made to Supervisor.
@@ -455,16 +1246,52 @@ func (mock *AgentMock) Supervisor(account string, b agent.Brief) (agent.Supervis
 //
 //	len(mockedAgent.SupervisorCalls())
 func (mock *AgentMock) SupervisorCalls() []struct {
-	Account string
-	B       agent.Brief
+	Had string
+	B   agent.Brief
 } {
 	var calls []struct {
-		Account string
-		B       agent.Brief
+		Had string
+		B   agent.Brief
 	}
 	mock.lockSupervisor.RLock()
 	calls = mock.calls.Supervisor
 	mock.lockSupervisor.RUnlock()
+	return calls
+}
+
+// Takes calls TakesFunc.
+func (mock *AgentMock) Takes(pane string, turn agent.Turn) bool {
+	if mock.TakesFunc == nil {
+		panic("AgentMock.TakesFunc: method is nil but Agent.Takes was just called")
+	}
+	callInfo := struct {
+		Pane string
+		Turn agent.Turn
+	}{
+		Pane: pane,
+		Turn: turn,
+	}
+	mock.lockTakes.Lock()
+	mock.calls.Takes = append(mock.calls.Takes, callInfo)
+	mock.lockTakes.Unlock()
+	return mock.TakesFunc(pane, turn)
+}
+
+// TakesCalls gets all the calls that were made to Takes.
+// Check the length with:
+//
+//	len(mockedAgent.TakesCalls())
+func (mock *AgentMock) TakesCalls() []struct {
+	Pane string
+	Turn agent.Turn
+} {
+	var calls []struct {
+		Pane string
+		Turn agent.Turn
+	}
+	mock.lockTakes.RLock()
+	calls = mock.calls.Takes
+	mock.lockTakes.RUnlock()
 	return calls
 }
 

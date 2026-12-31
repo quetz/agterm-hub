@@ -6,6 +6,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
+	agentmocks "github.com/umputun/agterm-hub/app/agent/mocks"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/screen"
 )
@@ -51,14 +53,34 @@ func TestSessions_TypingThatCannotBeReadIsAnError(t *testing.T) {
 func TestSessions_Trust(t *testing.T) {
 	r := newRig(t)
 	id := r.app.AddSession(agtermtest.Session{Left: agtermtest.Pane{Screen: " Trust this folder?\n ❯ No, exit\n   Yes, I trust this folder\n"}})
-	got, err := r.Trust(t.Context(), r.at(), id)
+	got, err := r.Trust(t.Context(), r.at(), "claude", id)
 	require.NoError(t, err)
 	assert.True(t, got)
 	r.app.ChangeSession(id, func(s *agtermtest.Session) { s.Left.Screen = box })
-	got, err = r.Trust(t.Context(), r.at(), id)
+	got, err = r.Trust(t.Context(), r.at(), "claude", id)
 	require.NoError(t, err)
 	assert.False(t, got)
-	_, err = r.Trust(t.Context(), r.at(), "gone")
+	_, err = r.Trust(t.Context(), r.at(), "claude", "gone")
 	require.Error(t, err)
 	require.Error(t, terminal{}.Type(t.Context(), screen.Pane{}, "x"))
+}
+
+func TestSessions_TypingReadsEachPaneAsItsAgent(t *testing.T) {
+	r := newRig(t)
+	robot := &agentmocks.AgentMock{NameFunc: func() string { return "robot" }, RunsFunc: func(program string) bool { return program == "robot" }}
+	r.p.Agents = agent.NewRegistry(append([]agent.Agent{robot}, r.p.Agents.All()...)...)
+	idle := agtermtest.Pane{Foreground: []string{"claude"}, Screen: box, Cursor: 2}
+	for name, tt := range map[string]struct {
+		pane agtermtest.Pane
+		want bool
+	}{
+		"a text beside a robot":     {agtermtest.Pane{Foreground: []string{"claude"}, Screen: "❯ and\n", Cursor: 5}, true},
+		"a text behind a wrapper":   {agtermtest.Pane{Foreground: []string{"wrapper"}, Screen: "❯ and\n", Cursor: 5}, true},
+		"nothing in either of them": {idle, false},
+	} {
+		id := r.app.AddSession(agtermtest.Session{Left: agtermtest.Pane{Foreground: []string{"robot"}, Screen: box, Cursor: 2}, Right: &tt.pane})
+		got, err := r.Typing(t.Context(), r.at(), r.node(t, id))
+		require.NoError(t, err)
+		assert.Equal(t, tt.want, got, name)
+	}
 }

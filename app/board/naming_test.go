@@ -77,7 +77,7 @@ func TestWindow_OnlyALinkTheUserSentTheTaskNamesAnotherRepo(t *testing.T) {
 		}
 		task := b.task("Review PR 7")
 		for _, tt := range []struct{ author, reason, want string }{
-			{store.AuthorClaude, "", ""},
+			{store.AuthorSupervisor, "", ""},
 			{store.AuthorUser, store.ReasonOffered, ""},
 			{store.AuthorUser, "", "github.com/other/app"},
 		} {

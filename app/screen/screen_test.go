@@ -140,7 +140,7 @@ func (f *fake) asks(id string, qs ...screen.Question) { f.turn.AskID, f.turn.Que
 func (f *fake) runs(ids ...string) {
 	f.turn.Calls = nil
 	for _, id := range ids {
-		f.turn.Calls = append(f.turn.Calls, screen.Call{ID: id, Name: "Bash", Command: "make " + id})
+		f.turn.Calls = append(f.turn.Calls, screen.Call{ID: id, Command: "make " + id})
 	}
 }
 

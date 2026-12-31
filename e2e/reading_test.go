@@ -217,7 +217,7 @@ func TestReading_PicturesASessionNamesShowUnderItsWords(t *testing.T) {
 		return path
 	}
 	h.claude("S1").run("stage", "reviewing", "The bar is new: [the bar]("+drawn("bar.png")+")")
-	p.until("[...document.querySelectorAll('#lines .claude:last-child .pics img')].filter((i) => i.naturalWidth).length === 1")
+	p.until("[...document.querySelectorAll('#lines .agent:last-child .pics img')].filter((i) => i.naturalWidth).length === 1")
 	h.claude("S1").run("need", "Which one? `"+drawn("a.png")+"` "+drawn("b.png"))
 	p.until("[...document.querySelectorAll('#ask .pics img')].filter((i) => i.naturalWidth).length === 2")
 	p.click("#ask .pics img")
@@ -503,8 +503,8 @@ func TestReading_ANewReplyMovesNothingBeforeIt(t *testing.T) {
 	c.run("stage", "implementing", "on it")
 	p.openTask("one")
 	p.until(turnTexts + ".length === 2")
-	const places = "[document.getElementById('about').offsetHeight, document.querySelector('.turn.claude').getBoundingClientRect().top]"
-	const notes = "[...document.querySelectorAll('#lines > .turn.claude')].slice(1).map((n) => n.classList.contains('note'))"
+	const places = "[document.getElementById('about').offsetHeight, document.querySelector('.turn.agent').getBoundingClientRect().top]"
+	const notes = "[...document.querySelectorAll('#lines > .turn.agent')].slice(1).map((n) => n.classList.contains('note'))"
 	before, want := get[[]float64](p, places), []bool{}
 	c.talk(prompt("go", 0))
 	for n, text := range []string{"Short.", strings.Repeat("Words for a second row. ", 4), "- a list", "```\na command\n```"} {
@@ -542,7 +542,7 @@ func TestReading_AReplyInTheWordsOfTheQuestionOrTheResultShowsOnce(t *testing.T)
 			p.until(turnTexts + ".includes('Merge it?')")
 			assert.Equal(t, []int64{h.task(three).Asked}, get[[]int64](p, same))
 			assert.Equal(t, 1, p.count("#lines .unsent"))
-			assert.Equal(t, []string{"false"}, p.each("#lines .turn.claude:not(:has(.stage)):nth-child(3)", "n.classList.contains('note')"))
+			assert.Equal(t, []string{"false"}, p.each("#lines .turn.agent:not(:has(.stage)):nth-child(3)", "n.classList.contains('note')"))
 			p.reload()
 			p.until("document.querySelector('#lines .turn') !== null")
 		}
@@ -557,7 +557,7 @@ func TestReading_AReplyInTheWordsOfTheQuestionOrTheResultShowsOnce(t *testing.T)
 		c.run("finish", "All done.")
 		p.openTask("one")
 		p.until("document.querySelector('#lines .result') !== null")
-		assert.Equal(t, []string{"true All done."}, p.each("#lines .claude", "n.classList.contains('result') + ' ' + n.querySelector('.md').textContent.trim()"))
+		assert.Equal(t, []string{"true All done."}, p.each("#lines .agent", "n.classList.contains('result') + ' ' + n.querySelector('.md').textContent.trim()"))
 	})
 }
 

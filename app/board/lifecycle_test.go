@@ -3,6 +3,7 @@ package board
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -66,7 +68,7 @@ func cAssigned(b *bench, title string) int64 {
 	b.t.Helper()
 	entry, err := b.Store.Add(b.ctx(), store.Entry{Window: b.id, View: store.ViewTasks, Author: store.AuthorUser, Kind: store.KindText, Text: title, State: store.StateOpen}, nil)
 	require.NoError(b.t, err)
-	task, _, err := b.Store.Assign(b.ctx(), store.Assignment{Entry: entry, Part: 1, Task: store.Task{Window: b.id, Project: b.project, Title: title}, Words: title, Brief: "the brief"})
+	task, _, err := b.Store.Assign(b.ctx(), store.Assignment{Entry: entry, Part: 1, Task: store.Task{Window: b.id, Agent: "claude", Project: b.project, Title: title}, Words: title, Brief: "the brief"})
 	require.NoError(b.t, err)
 	require.NoError(b.t, b.Store.FinishEntry(b.ctx(), b.id, entry))
 	return task.ID
@@ -212,7 +214,7 @@ func TestWindow_TextWaitsForASessionThatIsStarting(t *testing.T) {
 
 		b.after(startSeconds * time.Second)
 		row := b.rowAt(task.ID)
-		assert.Equal(t, []any{rowNeeds, "Its Claude has not started, look at its session", true}, []any{row.State, row.Line, row.Again})
+		assert.Equal(t, []any{rowNeeds, "Its agent has not started, look at its session", true}, []any{row.State, row.Line, row.Again})
 		b.runs(task.Session, "late")
 		b.round()
 		b.round()
@@ -272,7 +274,7 @@ func TestWindow_TaskOfAFlowIsNotStartedFromThePage(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		session := b.app.AddSession(agtermtest.Session{Name: "review", Cwd: b.project, Left: agtermtest.Pane{Foreground: []string{"claude"}}})
 		b.runs(session, "review")
-		task, _, err := b.Store.Join(b.ctx(), store.Joining{Task: store.Task{Window: b.id, Session: session, Pane: b.pane(session), Conversation: "review",
+		task, _, err := b.Store.Join(b.ctx(), store.Joining{Task: store.Task{Window: b.id, Agent: "claude", Session: session, Pane: b.pane(session), Conversation: "review",
 			Project: b.project, Title: "PR 5", Source: "a flow", Quiet: true}, About: "PR 5"})
 		require.NoError(t, err)
 		b.round()
@@ -544,12 +546,140 @@ func TestWindow_PausedTaskGoesOnInItsConversation(t *testing.T) {
 		assert.Equal(t, store.Reopen{Conversation: "talk of fix the lexer", Cwd: b.dir, Launcher: "claude-two", Peer: "codex"}, *opened.How)
 		now := cTask(b, task.ID)
 		assert.Equal(t, []string{store.StageImplementing, "talk of fix the lexer"}, []string{now.Stage, now.Conversation})
-		assert.Equal(t, []string{b.Words.Resumed()}, b.takes(now))
+		assert.Equal(t, []string{b.wordsFor("claude").Resumed()}, b.takes(now))
 
 		refused := b.GoOn(b.ctx(), []int64{task.ID, 999})
 		require.Len(t, refused, 2)
 		assert.Equal(t, "The task is not paused any more", refused[0].Error)
 	})
+}
+
+func TestWindow_ATaskKeepsItsAgentWhenTheSettingChanges(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := cPaused(b, "fix the lexer")
+		cReopens(b, "")
+		b.set.WorkerAgent = "robot"
+		require.NoError(t, b.StartAgain(b.ctx(), task.ID))
+		b.round()
+		b.round()
+		again := b.sessions.OpenCalls()[1].O
+		assert.Equal(t, "claude", again.Agent)
+		assert.Equal(t, "talk of fix the lexer", again.How.Conversation)
+		assert.Equal(t, "claude", cTask(b, task.ID).Agent)
+
+		b.sessions.OpenFunc = b.open
+		fresh := b.task("fix the parser")
+		calls := b.sessions.OpenCalls()
+		assert.Equal(t, "robot", calls[len(calls)-1].O.Agent)
+		assert.Equal(t, []string{"robot", "robot/fix the parser"}, []string{fresh.Agent, fresh.Conversation})
+		b.reports(fresh, store.Report{Kind: store.KindStage, Text: "the parser", Context: store.StageImplementing})
+		b.round()
+		row := b.rowAt(fresh.ID)
+		require.NotNil(t, row)
+		assert.Equal(t, []any{store.StageImplementing, false}, []any{row.State, row.Again})
+	})
+}
+
+func TestWindow_EachRoleKeepsItsAgentOverAnAnswerAndARestart(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		restart := func() {
+			b.Window = New(b.Params)
+			b.round()
+		}
+		b.set.WorkerAgent = "robot"
+		task := b.task("fix the lexer")
+		require.Equal(t, []string{"claude", "robot"}, []string{b.Hub.Agent, task.Agent})
+
+		questions := []agent.Question{cQuestion("Which?", "a", "b")}
+		held, answered := agent.Pending{ID: "ask1", Call: "ask1", Questions: questions, At: b.now()}, []agent.Answer(nil)
+		b.robot.PendingFunc = func(conversation string) (agent.Pending, bool) {
+			return held, conversation == task.Conversation && held.ID != ""
+		}
+		b.robot.AnswerFunc = func(id string, answers []agent.Answer) error {
+			assert.Equal(t, "ask1", id)
+			held.ID, answered = "", answers
+			b.works(task)
+			return nil
+		}
+		turn := b.turns[task.Conversation]
+		turn.Ask = &agent.Ask{ID: "ask1", Questions: questions}
+		b.prompts[task.Pane] = screen.Prompt{Error: "something lies over it"}
+		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane, s.ActivePanes = statusBlocked, left, nil })
+		b.round()
+		restart()
+		res, err := b.Answer(b.ctx(), Answer{Task: task.ID, Key: cShown(b, task.ID).Key, Picks: []Pick{{Choices: []int{1}}}})
+		require.NoError(t, err)
+		assert.Equal(t, string(screen.Resolved), res)
+		require.Len(t, answered, 1)
+		assert.Empty(t, b.coder.AnswerCalls(), "it is not the agent of the supervisor that asked")
+
+		b.round()
+		b.sessions.ReopenFunc = func(_ agterm.Session, t store.Task) (store.Reopen, error) {
+			return store.Reopen{Conversation: t.Conversation, Cwd: b.dir, Launcher: "robot --saved"}, nil
+		}
+		require.NoError(t, b.StopOne(b.ctx(), cStop(b, task.ID), pickPause))
+		b.set.WorkerAgent = "claude"
+		restart()
+		b.sessions.OpenFunc = func(ctx context.Context, o sessions.Opening) (sessions.Opened, error) {
+			made, err := b.open(ctx, o)
+			if o.How != nil {
+				b.robots[made.PaneID] = o.How.Conversation
+			}
+			return made, err
+		}
+		require.NoError(t, b.StartAgain(b.ctx(), task.ID))
+		b.round()
+		b.round()
+		calls := b.sessions.OpenCalls()
+		again := calls[len(calls)-1].O
+		assert.Equal(t, "robot", again.Agent)
+		assert.Equal(t, store.Reopen{Conversation: task.Conversation, Cwd: b.dir, Launcher: "robot --saved"}, *again.How)
+		now := b.taskAt(task.ID)
+		assert.Equal(t, []string{"robot", task.Conversation}, []string{now.Agent, now.Conversation})
+		assert.Equal(t, []string{b.wordsFor("robot").Resumed()}, b.takes(now))
+		assert.Equal(t, "ok", b.runCommand(Call{Name: "stage", Args: []string{"planning", "goes on"}, Caller: callerOf(now), Agent: "robot", Entrypoint: seen}))
+
+		fresh := b.task("fix the parser")
+		assert.Equal(t, "claude", fresh.Agent)
+		assert.NotContains(t, b.boss("look"), "refused", "the supervisor is who it was")
+	})
+}
+
+func TestWindow_APausedTaskThatCannotStartHoldsUpNoOther(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		open func(b *bench, o sessions.Opening) (sessions.Opened, error)
+		why  string
+	}{
+		"its agent is not there": {func(*bench, sessions.Opening) (sessions.Opened, error) {
+			return sessions.Opened{}, fmt.Errorf("%w: %q", agent.ErrUnknown, "claude")
+		}, "no such agent"},
+		"its saved launcher is gone": {func(b *bench, o sessions.Opening) (sessions.Opened, error) {
+			id := b.app.AddSession(agtermtest.Session{Name: o.Title, Cwd: o.Project, Parent: b.home, Left: agtermtest.Pane{Screen: "claude-two: command not found"}})
+			return sessions.Opened{Session: id, PaneID: b.pane(id), Parent: b.home}, nil
+		}, "did not start with that conversation"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inWindow(t, func(b *bench) {
+				paused := cPaused(b, "fix the lexer")
+				b.set.WorkerAgent = "robot"
+				b.sessions.OpenFunc = func(ctx context.Context, o sessions.Opening) (sessions.Opened, error) {
+					if o.How != nil {
+						return tt.open(b, o)
+					}
+					return b.open(ctx, o)
+				}
+				require.NoError(t, b.StartAgain(b.ctx(), paused.ID))
+				other := b.task("fix the parser")
+				cPass(b, startSeconds+3)
+				row := b.rowAt(paused.ID)
+				assert.Equal(t, []any{store.StagePaused, true, paused.Conversation}, []any{row.State, row.Again, row.Conversation}, "it can be tried again")
+				assert.Contains(t, row.Line, tt.why)
+				assert.Equal(t, rowWorking, b.rowAt(other.ID).State)
+				assert.NotContains(t, b.boss("look"), "refused")
+			})
+		})
+	}
 }
 
 func TestWindow_TextHasAPausedTaskGoOn(t *testing.T) {
@@ -562,7 +692,7 @@ func TestWindow_TextHasAPausedTaskGoOn(t *testing.T) {
 		require.NoError(t, b.SendOffered(b.ctx(), offered.ID, offered.Conversation, 0))
 		b.round()
 		b.round()
-		assert.Equal(t, []string{b.Words.Resumed(), "and the footer"}, b.takes(cTask(b, task.ID)))
+		assert.Equal(t, []string{b.wordsFor("claude").Resumed(), "and the footer"}, b.takes(cTask(b, task.ID)))
 	})
 }
 
@@ -624,7 +754,7 @@ func TestWindow_WhatATextIsAboutWaitsWithItUnderAPausedTask(t *testing.T) {
 			cReopens(b, "new")
 			text := b.rowAt(task.ID).Unsent[0]
 			require.NoError(t, b.SendOffered(b.ctx(), text.ID, text.Conversation, 0))
-			assert.Equal(t, [3]string{"deal with this too", "", about + "\n\n" + b.Words.Continues()}, reads(b, task))
+			assert.Equal(t, [3]string{"deal with this too", "", about + "\n\n" + b.wordsFor("claude").Continues()}, reads(b, task))
 		})
 	})
 }

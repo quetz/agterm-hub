@@ -219,7 +219,7 @@ func (p *pilot) ofDialog(ctx context.Context, t store.Task, r *Row, l *look, lin
 	if !ok || r.Dialog != left {
 		return nil, nil //nolint:nilnil // none is no error
 	}
-	turn, err := p.w.turn(s.conversation, false)
+	turn, err := p.w.turn(s.agent, s.conversation, false)
 	if err != nil {
 		return nil, err
 	}
@@ -384,7 +384,7 @@ func (p *pilot) begin(ctx context.Context, t store.Task, l *look, key string, q 
 		return 0, err
 	}
 	if s, ok := p.w.live(t, l); ok {
-		turn, err := p.w.turn(s.conversation, false)
+		turn, err := p.w.turn(s.agent, s.conversation, false)
 		if err != nil {
 			return 0, err
 		}

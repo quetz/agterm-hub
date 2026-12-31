@@ -106,7 +106,7 @@ func (w *Window) reply(ctx context.Context, req Send) error {
 		return err
 	}
 	if waits {
-		_, err = w.Store.Reply(ctx, d, w.Words.Resumed())
+		_, err = w.Store.Reply(ctx, d, w.wordsFor(t.Agent).Resumed())
 		return w.replied(err)
 	}
 	if t.Need > 0 {
@@ -197,7 +197,7 @@ func shorten(s string, size int) string {
 	return res
 }
 
-// begins tells whether the session of a task is still to come or its Claude to start, so that a text waits for it in the
+// begins tells whether the session of a task is still to come or its agent to start, so that a text waits for it in the
 // record. For a paused task the text brings one.
 func (w *Window) begins(t store.Task, l *look) (bool, error) {
 	if t.Stage == store.StagePaused {
@@ -338,7 +338,7 @@ func (w *Window) SendOffered(ctx context.Context, entry int64, conversation stri
 	case moved(t):
 		return errTakenOffer
 	case w.closed(t, l):
-		o.Brief = w.Words.Continues()
+		o.Brief = w.wordsFor(t.Agent).Continues()
 		_, err = w.Store.SendOffered(ctx, o)
 		return w.replied(err)
 	}
@@ -347,7 +347,7 @@ func (w *Window) SendOffered(ctx context.Context, entry int64, conversation stri
 		return err
 	}
 	if waits {
-		o.GoesOn = w.Words.Resumed()
+		o.GoesOn = w.wordsFor(t.Agent).Resumed()
 		_, err := w.Store.SendOffered(ctx, o)
 		return w.replied(err)
 	}
@@ -368,7 +368,7 @@ func (w *Window) wentOn(t store.Task) (bool, error) {
 	if t.Result == 0 {
 		return false, nil
 	}
-	turn, err := w.turn(w.Hooks.Conversation(t.Pane), true)
+	turn, err := w.turnNow(t, true)
 	if err != nil {
 		return false, err
 	}

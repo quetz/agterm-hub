@@ -12,8 +12,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/config"
+	"github.com/umputun/agterm-hub/app/store"
 )
 
 func TestLaunchers_NewWorkLeavesAnAccountAtItsLimit(t *testing.T) {
@@ -43,13 +45,15 @@ func TestLaunchers_NewWorkLeavesAnAccountAtItsLimit(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			all := launchers{claude: []config.Account{{Name: "claude"}, {Name: "claude2"}, {Name: "claude3"}, {Name: "fast"}}}
+			names := []string{"claude", "claude2", "claude3", "fast"}
 			for i := range tt.rows {
-				tt.rows[i].Name = all.claude[i].Name
+				tt.rows[i].Name = names[i]
 			}
-			own, ok := all.known(tt.own)
-			require.True(t, ok)
-			assert.Equal(t, tt.want, all.withRoom(own, usedNow(tt.rows[:]), 95).Name)
+			got, err := anAgent(names...).Launcher(t.Context(), tt.own, func(context.Context) (agent.Limits, error) {
+				return agent.Limits{Used: usedNow(tt.rows[:]), Full: 95}, nil
+			})
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
 		})
 	}
 }
@@ -112,7 +116,7 @@ func TestSessions_NewTaskStartsOnTheAccountWithRoom(t *testing.T) {
 		return fmt.Sprintf(`{"accounts":[{"name":"claude","used":99,"read":%d},{"name":"claude2","used":1,"read":1}]}`, time.Now().Unix()), nil
 	}
 	open := func() string {
-		got, err := r.Open(t.Context(), Opening{Place: r.at(), Project: app, Title: "Fix"})
+		got, err := r.Open(t.Context(), Opening{Place: r.at(), Agent: "claude", Project: app, Title: "Fix"})
 		require.NoError(t, err)
 		s, _ := r.app.Session(got.Session)
 		return s.Left.Foreground[0]
@@ -123,4 +127,26 @@ func TestSessions_NewTaskStartsOnTheAccountWithRoom(t *testing.T) {
 	assert.Equal(t, "claude2", open())
 	r.limits = func() (string, error) { return "", errors.New("away") }
 	assert.Equal(t, "claude", open())
+}
+
+func TestSessions_APausedTaskStaysOnItsAccountAndItsAgent(t *testing.T) {
+	r := newRig(t)
+	app := r.repo(t, "app")
+	r.app.AddSession(agtermtest.Session{Cwd: app})
+	r.set.Claude, r.set.LimitsCommand, r.set.AccountFull = []string{"claude", "claude2=~/.claude2"}, "limits", 95
+	r.limits = func() (string, error) {
+		return fmt.Sprintf(`{"accounts":[{"name":"claude","used":99,"read":%d},{"name":"claude2","used":1,"read":1}]}`, time.Now().Unix()), nil
+	}
+	how := &store.Reopen{Conversation: "abab-1", Launcher: "claude", Cwd: app}
+	got, err := r.Open(t.Context(), Opening{Place: r.at(), Agent: "claude", Project: app, Title: "Fix", How: how})
+	require.NoError(t, err)
+	s, _ := r.app.Session(got.Session)
+	assert.Equal(t, "claude", s.Left.Foreground[0], "its log is with that account")
+
+	before := len(r.did())
+	_, err = r.Open(t.Context(), Opening{Place: r.at(), Agent: "robot", Project: app, Title: "Fix", How: how})
+	require.EqualError(t, err, `no such agent: "robot"`)
+	assert.Len(t, r.did(), before, "nothing is opened for it")
+	_, err = r.Open(t.Context(), Opening{Place: r.at(), Agent: "claude", Project: app, Title: "Fix"})
+	require.NoError(t, err, "other work goes on")
 }

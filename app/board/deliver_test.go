@@ -236,7 +236,7 @@ func TestWindow_TextWaitsUntilTheHooksFoundTheNewServer(t *testing.T) {
 		b.ends(task, "ok")
 		b.Since = b.now()
 		back := b.Since + 5
-		b.hooks.TakesFunc = func(string, agent.Turn) bool { return b.now() > back }
+		b.coder.TakesFunc = func(string, agent.Turn) bool { return b.now() > back }
 		require.NoError(t, b.bSend(b.bDraft(task.ID, "and the text too")))
 		b.after(20 * time.Second)
 		back = b.now() + 60
@@ -279,9 +279,9 @@ func TestWindow_OnlyTheUsersOwnWordsWakeASessionThatWasCutOff(t *testing.T) {
 		time.Sleep(time.Second)
 		b.bStops(task)
 		asked := map[string]float64{}
-		b.hooks.CutOffFunc = func(pane string, _ agent.Turn, at float64) bool { asked[pane] = at; return true }
+		b.coder.CutOffFunc = func(pane string, _ agent.Turn, at float64) bool { asked[pane] = at; return true }
 		woken := map[string]bool{}
-		b.hooks.DeliverFunc = func(pane string, wake bool) { woken[pane] = woken[pane] || wake }
+		b.coder.NotifyFunc = func(pane string, wake bool) { woken[pane] = woken[pane] || wake }
 		time.Sleep(time.Second)
 		require.NoError(t, b.Store.Forward(b.ctx(), store.Forwarding{Window: b.id, Entry: entry, Task: task.ID}))
 		b.bAsk(other, "how far?")
@@ -301,7 +301,7 @@ func TestWindow_QuestionAskedRightBeforeARemarkIsKept(t *testing.T) {
 		time.Sleep(time.Second)
 		b.ends(task, "Merge it?")
 		kept := ""
-		b.hooks.DeliverFunc = func(pane string, _ bool) {
+		b.coder.NotifyFunc = func(pane string, _ bool) {
 			if pane == task.Pane && kept == "" {
 				kept = b.bNewest(store.Filter{Tasks: []int64{task.ID}, Kinds: []string{store.KindTurn}}).Text
 			}

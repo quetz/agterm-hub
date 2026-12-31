@@ -40,7 +40,7 @@ func (w *Window) tellSupervisor(ctx context.Context, l *look) error {
 	b := bossNow{Task: boss, why: w.obstacle(ctx, boss, l)}
 	var ok bool
 	if b.found, ok = w.live(boss, l); ok {
-		if b.turn, err = w.turn(b.found.conversation, false); err != nil {
+		if b.turn, err = w.turn(b.found.agent, b.found.conversation, false); err != nil {
 			return err
 		}
 	}
@@ -92,7 +92,7 @@ func (w *Window) tell(ctx context.Context, e store.Entry, b bossNow, l *look) er
 			Out: true}); err != nil {
 			return w.stored(err)
 		}
-		w.Hooks.Deliver(b.Pane, false)
+		w.boss().Notify(b.Pane, false)
 	case late:
 		_, err := w.Store.FailEntry(ctx, w.id, e.ID, supervisorDown+": "+b.why.Error())
 		return w.stored(err)
@@ -136,7 +136,7 @@ func (w *Window) subagentWorks(ctx context.Context, chat int64, since float64, b
 	if err != nil || subagent == "" {
 		return false
 	}
-	seen := w.Agent.SubagentSeen(b.found.conversation, subagent)
+	seen := w.boss().SubagentSeen(b.found.conversation, subagent)
 	return seen > since && w.now() < seen+runsSeconds
 }
 
@@ -185,7 +185,7 @@ func (w *Window) letGo(ctx context.Context, e store.Entry, failure string) error
 		reason = supervisorDown + ": " + failure
 	}
 	if slices.ContainsFunc(about, func(a store.Entry) bool {
-		return a.Task > 0 || a.Author == store.AuthorClaude && a.Kind == store.KindText
+		return a.Task > 0 || a.Author == store.AuthorSupervisor && a.Kind == store.KindText
 	}) {
 		reason = partly
 	}
@@ -268,7 +268,7 @@ func (w *Window) around(ctx context.Context, e store.Entry) (where, known string
 	if e.Chat > 0 { //nolint:nestif // two reads for a chat
 		where = fmt.Sprintf(", chat %d", e.Chat)
 		if e.View == store.ViewChat {
-			// before all quoted text, since Claude Code cuts the end of a long mail
+			// before all quoted text, since an agent can cut the end of a long mail
 			subagent, bad := w.Store.AgentOf(ctx, w.id, e.Chat, w.supervisor().Conversation)
 			if bad != nil {
 				return "", "", fmt.Errorf("read the subagent of chat %d: %w", e.Chat, bad)

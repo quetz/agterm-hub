@@ -22,7 +22,6 @@ import (
 )
 
 //go:generate moq -out mocks/agterm.go -pkg mocks -skip-ensure -fmt goimports . Agterm
-//go:generate moq -out mocks/hooks.go -pkg mocks -skip-ensure -fmt goimports . Hooks
 //go:generate moq -out mocks/words.go -pkg mocks -skip-ensure -fmt goimports . Words
 
 const (
@@ -55,28 +54,20 @@ type Agterm interface {
 	CloseHUD(ctx context.Context, window, session string) error
 }
 
-// Hooks says what the hooks of the hub know of a supervisor.
-type Hooks interface {
-	// Status is active, blocked, completed or idle, "" while nobody knows.
-	Status(session string) string
-}
-
-// Words are the rules of the supervisor and of the agents that answer its chats.
+// Words are what the hub tells a supervisor.
 type Words interface {
-	Supervisor() string
-	Chat() string
+	Brief(a agent.Agent) agent.Brief
 }
 
 // Params are what Sessions works with.
 type Params struct {
 	Agterm   func(socket string) Agterm
-	Agent    agent.Agent
+	Agents   *agent.Registry
 	Settings func() config.Settings
-	Hooks    Hooks
 	Words    Words
 	Folder   string                         // the state folder, which gets router/<window> for each supervisor
 	Home     string                         // the home folder of the user
-	Ready    func(ctx context.Context) bool // tells whether Claude Code has what a supervisor needs, see setup
+	Ready    func(ctx context.Context) bool // tells whether the agents have what a supervisor needs, see setup
 	// Run gives what the command of the limits prints. Nil runs it in a shell.
 	Run func(ctx context.Context, command string) ([]byte, error)
 }

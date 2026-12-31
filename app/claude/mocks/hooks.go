@@ -6,7 +6,7 @@ package mocks
 import (
 	"sync"
 
-	"github.com/umputun/agterm-hub/app/transcript"
+	"github.com/umputun/agterm-hub/app/claude/internal/transcript"
 )
 
 // HooksMock is a mock implementation of claude.Hooks.

@@ -244,7 +244,7 @@ func (s *Store) SettleTurn(ctx context.Context, window string, turn int64, r Rep
 				when = textBefore
 			}
 			// it went on since, so this says where it stood then: the stage it has is of the newer work
-			c.addEntry(Entry{Window: window, View: ViewTasks, Author: AuthorClaude, Kind: KindStage, Text: when + " " + r.Text, Task: t.ID,
+			c.addEntry(Entry{Window: window, View: ViewTasks, Author: AuthorSupervisor, Kind: KindStage, Text: when + " " + r.Text, Task: t.ID,
 				Reason: e.Reason, Created: ended})
 			c.closeTurns(t.ID)
 			return nil
@@ -256,7 +256,7 @@ func (s *Store) SettleTurn(ctx context.Context, window string, turn int64, r Rep
 			}
 		}
 		r.Reason, r.Minutes = e.Reason, 0
-		return c.saveReport(t, said{Report: r, author: AuthorClaude, ended: ended})
+		return c.saveReport(t, said{Report: r, author: AuthorSupervisor, ended: ended})
 	})
 }
 
@@ -394,7 +394,7 @@ func (t Task) unfinished(author string) error {
 	if t.Need != 0 {
 		what := fmt.Sprintf("If the user answered all of it in this session, run the same program with `answered %d`, then finish again. "+
 			"Otherwise end the turn: the task waits for that answer.", t.Need)
-		if author == AuthorClaude {
+		if author == AuthorSupervisor {
 			what = "Settle it as stage, and the question stays."
 		}
 		return refusef("Not finished. %s\n%s", t.StillWaits(), what)
