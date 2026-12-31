@@ -15,6 +15,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/umputun/agterm-hub/app/agent"
 )
 
 const base = 1_800_000_000
@@ -114,7 +116,7 @@ func newReader(near, far int64) *Reader {
 	return r
 }
 
-func turnIn(t *testing.T, r *Reader, path string, look Look) Turn {
+func turnIn(t *testing.T, r *Reader, path string, look Look) agent.Turn {
 	t.Helper()
 	res, err := r.Turn(path, look)
 	require.NoError(t, err)
@@ -174,7 +176,7 @@ func TestReader_ReadsOnlyWhatWasAdded(t *testing.T) {
 	// what was read already is made unreadable, all but the end that is compared
 	writeTo(t, path, strings.Repeat("#", len(text)-1000)+text[len(text)-1000:]+jsonl(t, saidAt(9, "Done."), endedAt(10)))
 	got := turnIn(t, r, path, Look{})
-	assert.Equal(t, []any{Ended, "fix it", "Done."}, []any{got.State, got.LastTyped().Text, got.Reply})
+	assert.Equal(t, []any{agent.Ended, "fix it", "Done."}, []any{got.State, got.LastTyped().Text, got.Reply})
 }
 
 func TestReader_UnchangedLogIsNotOpened(t *testing.T) {
@@ -192,8 +194,8 @@ func TestReader_StartOfALongTurnIsFound(t *testing.T) {
 	// the pictures of one turn pushed its start out of a fixed length, and it counted as over
 	for name, tt := range map[string]struct {
 		last []fields
-		want State
-	}{"running": {nil, Running}, "ended": {[]fields{endedAt(9)}, Ended}, "interrupted": {[]fields{userAt(9, "[Request interrupted by user]")}, Stopped}} {
+		want agent.State
+	}{"running": {nil, agent.Running}, "ended": {[]fields{endedAt(9)}, agent.Ended}, "interrupted": {[]fields{userAt(9, "[Request interrupted by user]")}, agent.Stopped}} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "log.jsonl")
 			writeTo(t, path, jsonl(t, append(append([]fields{userAt(0, "fix it")}, steps(20)...), tt.last...)...))
@@ -211,8 +213,8 @@ func TestReader_StartOfALongTurnIsLookedForOnce(t *testing.T) {
 
 	for _, tt := range []struct {
 		row  fields
-		want State
-	}{{saidAt(2, "one more"), Running}, {saidAt(3, "and one"), Running}, {endedAt(4), Ended}} {
+		want agent.State
+	}{{saidAt(2, "one more"), agent.Running}, {saidAt(3, "and one"), agent.Running}, {endedAt(4), agent.Ended}} {
 		appendTo(t, path, jsonl(t, tt.row))
 		assert.Equal(t, tt.want, turnIn(t, r, path, Look{}).State)
 		assert.Equal(t, first, r.logs[path].tail.start)
@@ -234,14 +236,14 @@ func TestReader_TextFarBackIsFoundOnlyWhenAskedFor(t *testing.T) {
 	writeTo(t, path, jsonl(t, append(append([]fields{userAt(0, "yes")}, steps(20)...), saidAt(8, "Shall I tag it?"), endedAt(9))...))
 	r := newReader(1000, farBytes)
 	assert.Empty(t, turnIn(t, r, path, Look{}).Typed)
-	assert.Equal(t, []Text{{Text: "yes", At: base}}, turnIn(t, r, path, Look{Typed: true}).Typed)
+	assert.Equal(t, []agent.Text{{Text: "yes", At: base}}, turnIn(t, r, path, Look{Typed: true}).Typed)
 	assert.Equal(t, "yes", turnIn(t, r, path, Look{}).LastTyped().Text, "a wider look is kept")
 }
 
 func TestReader_MissingLogHasNoTurn(t *testing.T) {
 	r := newReader(nearBytes, farBytes)
-	assert.Equal(t, None, turnIn(t, r, filepath.Join(t.TempDir(), "none.jsonl"), Look{}).State)
-	assert.Equal(t, None, turnIn(t, r, "", Look{}).State)
+	assert.Equal(t, agent.None, turnIn(t, r, filepath.Join(t.TempDir(), "none.jsonl"), Look{}).State)
+	assert.Equal(t, agent.None, turnIn(t, r, "", Look{}).State)
 	_, err := r.Turn(t.TempDir(), Look{})
 	assert.Error(t, err)
 }
@@ -275,7 +277,7 @@ func TestReader_ConcurrentReadsOfAGrowingLog(t *testing.T) {
 			for range 50 {
 				got, err := r.Turn(path, Look{Typed: true})
 				if assert.NoError(t, err) {
-					assert.Equal(t, Running, got.State)
+					assert.Equal(t, agent.Running, got.State)
 					assert.Equal(t, "go", got.LastTyped().Text)
 				}
 			}

@@ -20,7 +20,7 @@ func TestBroker_ANewServerKnowsWhatTheLastOneDid(t *testing.T) {
 	asked, commands := e.Asked("C1"), e.Commands("C1")
 	require.Len(t, commands, 1)
 	e.restart()
-	assert.Equal(t, "/logs/C1.jsonl", e.Log("P1"))
+	assert.Equal(t, "/logs/C1.jsonl", e.Log(e.Conversation("P1")))
 	assert.InDelta(t, now-10, e.busy(), 0.001)
 	assert.Equal(t, statusBlocked, e.Status("S1"))
 	assert.Equal(t, asked, e.Asked("C1"))
@@ -79,7 +79,7 @@ func TestNew_AFileItCannotReadIsNone(t *testing.T) {
 
 	b = New(Params{Path: filepath.Join(path, "under a file"), Now: store.Now, Serves: func(string) bool { return false }})
 	_, _ = b.handle(t.Context(), event(Prompt, 0, nil))
-	assert.Equal(t, "/logs/C1.jsonl", b.Log("P1"), "it goes on without the file")
+	assert.Equal(t, "/logs/C1.jsonl", b.Log(b.Conversation("P1")), "it goes on without the file")
 }
 
 func TestNew_AConversationInTwoPanesIsInTheNewestOne(t *testing.T) {

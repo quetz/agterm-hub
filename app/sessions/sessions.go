@@ -15,6 +15,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/store"
@@ -69,6 +70,7 @@ type Words interface {
 // Params are what Sessions works with.
 type Params struct {
 	Agterm   func(socket string) Agterm
+	Agent    agent.Agent
 	Settings func() config.Settings
 	Hooks    Hooks
 	Words    Words

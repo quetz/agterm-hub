@@ -6,9 +6,9 @@ package mocks
 import (
 	"sync"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/screen"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 // HooksMock is a mock implementation of board.Hooks.
@@ -20,13 +20,13 @@ import (
 //			AnswerFunc: func(id string, answers map[string]string) error {
 //				panic("mock out the Answer method")
 //			},
-//			AskedFunc: func(conversation string) *transcript.Asked {
-//				panic("mock out the Asked method")
-//			},
 //			CommandsFunc: func(conversation string) []screen.Command {
 //				panic("mock out the Commands method")
 //			},
-//			CutOffFunc: func(pane string, turn transcript.Turn, typed float64) bool {
+//			ConversationFunc: func(pane string) string {
+//				panic("mock out the Conversation method")
+//			},
+//			CutOffFunc: func(pane string, turn agent.Turn, typed float64) bool {
 //				panic("mock out the CutOff method")
 //			},
 //			DeliverFunc: func(pane string, wake bool)  {
@@ -41,13 +41,10 @@ import (
 //			ListensFunc: func(pane string) bool {
 //				panic("mock out the Listens method")
 //			},
-//			LogFunc: func(pane string) string {
-//				panic("mock out the Log method")
-//			},
 //			StatusFunc: func(session string) string {
 //				panic("mock out the Status method")
 //			},
-//			TakesFunc: func(pane string, turn transcript.Turn) bool {
+//			TakesFunc: func(pane string, turn agent.Turn) bool {
 //				panic("mock out the Takes method")
 //			},
 //		}
@@ -60,14 +57,14 @@ type HooksMock struct {
 	// AnswerFunc mocks the Answer method.
 	AnswerFunc func(id string, answers map[string]string) error
 
-	// AskedFunc mocks the Asked method.
-	AskedFunc func(conversation string) *transcript.Asked
-
 	// CommandsFunc mocks the Commands method.
 	CommandsFunc func(conversation string) []screen.Command
 
+	// ConversationFunc mocks the Conversation method.
+	ConversationFunc func(pane string) string
+
 	// CutOffFunc mocks the CutOff method.
-	CutOffFunc func(pane string, turn transcript.Turn, typed float64) bool
+	CutOffFunc func(pane string, turn agent.Turn, typed float64) bool
 
 	// DeliverFunc mocks the Deliver method.
 	DeliverFunc func(pane string, wake bool)
@@ -81,14 +78,11 @@ type HooksMock struct {
 	// ListensFunc mocks the Listens method.
 	ListensFunc func(pane string) bool
 
-	// LogFunc mocks the Log method.
-	LogFunc func(pane string) string
-
 	// StatusFunc mocks the Status method.
 	StatusFunc func(session string) string
 
 	// TakesFunc mocks the Takes method.
-	TakesFunc func(pane string, turn transcript.Turn) bool
+	TakesFunc func(pane string, turn agent.Turn) bool
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -99,22 +93,22 @@ type HooksMock struct {
 			// Answers is the answers argument value.
 			Answers map[string]string
 		}
-		// Asked holds details about calls to the Asked method.
-		Asked []struct {
-			// Conversation is the conversation argument value.
-			Conversation string
-		}
 		// Commands holds details about calls to the Commands method.
 		Commands []struct {
 			// Conversation is the conversation argument value.
 			Conversation string
+		}
+		// Conversation holds details about calls to the Conversation method.
+		Conversation []struct {
+			// Pane is the pane argument value.
+			Pane string
 		}
 		// CutOff holds details about calls to the CutOff method.
 		CutOff []struct {
 			// Pane is the pane argument value.
 			Pane string
 			// Turn is the turn argument value.
-			Turn transcript.Turn
+			Turn agent.Turn
 			// Typed is the typed argument value.
 			Typed float64
 		}
@@ -140,11 +134,6 @@ type HooksMock struct {
 			// Pane is the pane argument value.
 			Pane string
 		}
-		// Log holds details about calls to the Log method.
-		Log []struct {
-			// Pane is the pane argument value.
-			Pane string
-		}
 		// Status holds details about calls to the Status method.
 		Status []struct {
 			// Session is the session argument value.
@@ -155,20 +144,19 @@ type HooksMock struct {
 			// Pane is the pane argument value.
 			Pane string
 			// Turn is the turn argument value.
-			Turn transcript.Turn
+			Turn agent.Turn
 		}
 	}
-	lockAnswer   sync.RWMutex
-	lockAsked    sync.RWMutex
-	lockCommands sync.RWMutex
-	lockCutOff   sync.RWMutex
-	lockDeliver  sync.RWMutex
-	lockDrop     sync.RWMutex
-	lockHeld     sync.RWMutex
-	lockListens  sync.RWMutex
-	lockLog      sync.RWMutex
-	lockStatus   sync.RWMutex
-	lockTakes    sync.RWMutex
+	lockAnswer       sync.RWMutex
+	lockCommands     sync.RWMutex
+	lockConversation sync.RWMutex
+	lockCutOff       sync.RWMutex
+	lockDeliver      sync.RWMutex
+	lockDrop         sync.RWMutex
+	lockHeld         sync.RWMutex
+	lockListens      sync.RWMutex
+	lockStatus       sync.RWMutex
+	lockTakes        sync.RWMutex
 }
 
 // Answer calls AnswerFunc.
@@ -207,38 +195,6 @@ func (mock *HooksMock) AnswerCalls() []struct {
 	return calls
 }
 
-// Asked calls AskedFunc.
-func (mock *HooksMock) Asked(conversation string) *transcript.Asked {
-	if mock.AskedFunc == nil {
-		panic("HooksMock.AskedFunc: method is nil but Hooks.Asked was just called")
-	}
-	callInfo := struct {
-		Conversation string
-	}{
-		Conversation: conversation,
-	}
-	mock.lockAsked.Lock()
-	mock.calls.Asked = append(mock.calls.Asked, callInfo)
-	mock.lockAsked.Unlock()
-	return mock.AskedFunc(conversation)
-}
-
-// AskedCalls gets all the calls that were made to Asked.
-// Check the length with:
-//
-//	len(mockedHooks.AskedCalls())
-func (mock *HooksMock) AskedCalls() []struct {
-	Conversation string
-} {
-	var calls []struct {
-		Conversation string
-	}
-	mock.lockAsked.RLock()
-	calls = mock.calls.Asked
-	mock.lockAsked.RUnlock()
-	return calls
-}
-
 // Commands calls CommandsFunc.
 func (mock *HooksMock) Commands(conversation string) []screen.Command {
 	if mock.CommandsFunc == nil {
@@ -271,14 +227,46 @@ func (mock *HooksMock) CommandsCalls() []struct {
 	return calls
 }
 
+// Conversation calls ConversationFunc.
+func (mock *HooksMock) Conversation(pane string) string {
+	if mock.ConversationFunc == nil {
+		panic("HooksMock.ConversationFunc: method is nil but Hooks.Conversation was just called")
+	}
+	callInfo := struct {
+		Pane string
+	}{
+		Pane: pane,
+	}
+	mock.lockConversation.Lock()
+	mock.calls.Conversation = append(mock.calls.Conversation, callInfo)
+	mock.lockConversation.Unlock()
+	return mock.ConversationFunc(pane)
+}
+
+// ConversationCalls gets all the calls that were made to Conversation.
+// Check the length with:
+//
+//	len(mockedHooks.ConversationCalls())
+func (mock *HooksMock) ConversationCalls() []struct {
+	Pane string
+} {
+	var calls []struct {
+		Pane string
+	}
+	mock.lockConversation.RLock()
+	calls = mock.calls.Conversation
+	mock.lockConversation.RUnlock()
+	return calls
+}
+
 // CutOff calls CutOffFunc.
-func (mock *HooksMock) CutOff(pane string, turn transcript.Turn, typed float64) bool {
+func (mock *HooksMock) CutOff(pane string, turn agent.Turn, typed float64) bool {
 	if mock.CutOffFunc == nil {
 		panic("HooksMock.CutOffFunc: method is nil but Hooks.CutOff was just called")
 	}
 	callInfo := struct {
 		Pane  string
-		Turn  transcript.Turn
+		Turn  agent.Turn
 		Typed float64
 	}{
 		Pane:  pane,
@@ -297,12 +285,12 @@ func (mock *HooksMock) CutOff(pane string, turn transcript.Turn, typed float64) 
 //	len(mockedHooks.CutOffCalls())
 func (mock *HooksMock) CutOffCalls() []struct {
 	Pane  string
-	Turn  transcript.Turn
+	Turn  agent.Turn
 	Typed float64
 } {
 	var calls []struct {
 		Pane  string
-		Turn  transcript.Turn
+		Turn  agent.Turn
 		Typed float64
 	}
 	mock.lockCutOff.RLock()
@@ -443,38 +431,6 @@ func (mock *HooksMock) ListensCalls() []struct {
 	return calls
 }
 
-// Log calls LogFunc.
-func (mock *HooksMock) Log(pane string) string {
-	if mock.LogFunc == nil {
-		panic("HooksMock.LogFunc: method is nil but Hooks.Log was just called")
-	}
-	callInfo := struct {
-		Pane string
-	}{
-		Pane: pane,
-	}
-	mock.lockLog.Lock()
-	mock.calls.Log = append(mock.calls.Log, callInfo)
-	mock.lockLog.Unlock()
-	return mock.LogFunc(pane)
-}
-
-// LogCalls gets all the calls that were made to Log.
-// Check the length with:
-//
-//	len(mockedHooks.LogCalls())
-func (mock *HooksMock) LogCalls() []struct {
-	Pane string
-} {
-	var calls []struct {
-		Pane string
-	}
-	mock.lockLog.RLock()
-	calls = mock.calls.Log
-	mock.lockLog.RUnlock()
-	return calls
-}
-
 // Status calls StatusFunc.
 func (mock *HooksMock) Status(session string) string {
 	if mock.StatusFunc == nil {
@@ -508,13 +464,13 @@ func (mock *HooksMock) StatusCalls() []struct {
 }
 
 // Takes calls TakesFunc.
-func (mock *HooksMock) Takes(pane string, turn transcript.Turn) bool {
+func (mock *HooksMock) Takes(pane string, turn agent.Turn) bool {
 	if mock.TakesFunc == nil {
 		panic("HooksMock.TakesFunc: method is nil but Hooks.Takes was just called")
 	}
 	callInfo := struct {
 		Pane string
-		Turn transcript.Turn
+		Turn agent.Turn
 	}{
 		Pane: pane,
 		Turn: turn,
@@ -531,11 +487,11 @@ func (mock *HooksMock) Takes(pane string, turn transcript.Turn) bool {
 //	len(mockedHooks.TakesCalls())
 func (mock *HooksMock) TakesCalls() []struct {
 	Pane string
-	Turn transcript.Turn
+	Turn agent.Turn
 } {
 	var calls []struct {
 		Pane string
-		Turn transcript.Turn
+		Turn agent.Turn
 	}
 	mock.lockTakes.RLock()
 	calls = mock.calls.Takes

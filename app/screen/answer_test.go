@@ -256,7 +256,7 @@ func TestDriver_AnswerIsRefused(t *testing.T) {
 		f.shows(screens.Get("size"), 2)
 		_, err = f.Answer(t.Context(), claudeLook(), "another", []screen.Pick{{Choices: []int{0}}})
 		refused(t, err, "that question was already answered or withdrawn", false)
-		f.turn.Log = "/home/user/b.jsonl"
+		f.turn.Conversation = "/home/user/b.jsonl"
 		_, err = f.Answer(t.Context(), claudeLook(), form.Key(), []screen.Pick{{Choices: []int{0}}})
 		refused(t, err, "That conversation ended", false)
 		assert.Empty(t, f.sent)

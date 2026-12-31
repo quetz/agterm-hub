@@ -16,7 +16,6 @@ import (
 	"github.com/umputun/agterm-hub/app/forge"
 	"github.com/umputun/agterm-hub/app/review"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 	"github.com/umputun/agterm-hub/app/words"
 )
 
@@ -60,10 +59,9 @@ func Look(ctx context.Context, p Params, by store.Caller, name string, args []st
 	if err != nil {
 		return "", err //nolint:wrapcheck // it says what it did
 	}
-	folders := folders(p.Config.Settings(), p.Home)
 	records := board.Records{Session: by.Session, Window: board.New(board.Params{Hub: h, Store: st, Items: origins{run: p.Run},
 		Words: words.New(p.Config, p.Program), Settings: p.Config.Settings, Now: now,
-		FindLog: func(conversation string) (string, bool) { return transcript.Find(folders, conversation) }})}
+		Agent: p.coder(nil)})}
 	if name == "tasks" {
 		return records.Tasks(ctx, strings.Join(args, " ")) //nolint:wrapcheck // it says what it did
 	}

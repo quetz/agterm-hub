@@ -326,7 +326,7 @@ func (w *Window) shows(ctx context.Context, by store.Caller) string {
 	if !ok {
 		return ""
 	}
-	if turn, err := w.turn(there.log, false); err == nil && turn.Ask != nil {
+	if turn, err := w.turn(there.conversation, false); err == nil && turn.Ask != nil {
 		return "dialog"
 	}
 	return ""

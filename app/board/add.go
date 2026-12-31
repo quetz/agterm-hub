@@ -74,10 +74,7 @@ func (w *Window) joining(ctx context.Context, a Adding, s *agterm.Session, l *lo
 	}
 	// a session made a moment ago, or while the display sleeps, has no pane yet
 	pane := s.PaneID(left)
-	conversation := ""
-	if log := w.Hooks.Log(pane); pane != "" && log != "" {
-		conversation = stem(log)
-	}
+	conversation := w.Hooks.Conversation(pane)
 	own := s.ID == a.Caller.Session
 	if own {
 		if conversation = a.Caller.Conversation; conversation == "" || a.Caller.Pane != pane {

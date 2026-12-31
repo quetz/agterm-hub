@@ -22,8 +22,10 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/board"
+	"github.com/umputun/agterm-hub/app/claude"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/ctl"
 	"github.com/umputun/agterm-hub/app/forge"
@@ -32,7 +34,6 @@ import (
 	"github.com/umputun/agterm-hub/app/setup"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/summary"
-	"github.com/umputun/agterm-hub/app/transcript"
 	"github.com/umputun/agterm-hub/app/updates"
 	"github.com/umputun/agterm-hub/app/web"
 	"github.com/umputun/agterm-hub/app/words"
@@ -77,7 +78,7 @@ type Server struct {
 	words     *words.Words
 	broker    *hooks.Broker
 	sessions  *sessions.Sessions
-	logs      *transcript.Reader
+	agent     agent.Agent
 	forges    *forge.Manager
 	updates   *updates.Updates
 	next      *successor // for watch alone, but for its version
@@ -203,8 +204,8 @@ func (s *Server) open(ctx context.Context) error {
 		return errors.Join(err, s.store.Close())
 	}
 	s.broker = hooks.New(hooks.Params{Store: s.store, Words: s.words, Path: s.path("panes.json"), Serves: s.serves, Now: store.Now, After: s.delivered})
-	s.logs = transcript.New(labels, reported(s.Program))
-	s.sessions = sessions.New(sessions.Params{Agterm: func(socket string) sessions.Agterm { return s.agterms.at(socket) }, Settings: s.Config.Settings,
+	s.agent = s.coder(s.broker)
+	s.sessions = sessions.New(sessions.Params{Agterm: func(socket string) sessions.Agterm { return s.agterms.at(socket) }, Agent: s.agent, Settings: s.Config.Settings,
 		Hooks: s.broker, Words: s.words, Folder: s.Folder, Home: s.Home, Ready: s.ready})
 	s.summaries = summary.New(s.Run, s.Config, s.summarySettings)
 	s.updates = updates.New(updates.Params{Version: s.Version, Program: s.Program, Path: s.path("updates.json"), Client: s.Client, Run: s.Run,
@@ -291,6 +292,8 @@ var (
 	_ web.Window     = (*window)(nil)
 	_ Setup          = (*setup.Setup)(nil)
 	_ forge.Doer     = (*http.Client)(nil)
+	_ agent.Agent    = (*claude.Agent)(nil)
+	_ claude.Hooks   = (*hooks.Broker)(nil)
 	_ board.Agterm   = (*agterm.Client)(nil)
 	_ board.Center   = (*sessions.Center)(nil)
 	_ board.Items    = (*forge.Manager)(nil)

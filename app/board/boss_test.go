@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 // types has the user type a text to the supervisor.
@@ -63,7 +63,7 @@ func TestWindow_TheSupervisorSeesTheSessions(t *testing.T) {
 		other := b.app.AddSession(agtermtest.Session{Name: "side", Workspace: "work", Cwd: b.project, Context: "looks at the parser",
 			Left: agtermtest.Pane{Foreground: []string{"claude"}}})
 		b.runs(other, "talk")
-		b.turns[b.log(b.pane(other))] = &transcript.Turn{State: transcript.Ended, Reply: "All read."}
+		b.turns[b.talk(b.pane(other))] = &agent.Turn{State: agent.Ended, Reply: "All read."}
 
 		seen := b.looks()
 		require.Len(t, seen.Sessions, 2)
@@ -159,10 +159,10 @@ func TestWindow_TheSupervisorForwards(t *testing.T) {
 		assert.Contains(t, b.boss("forward", num(e.ID), num(task.ID)), "is not open")
 
 		gone := b.types(store.ViewTasks, "one more thing")
-		log := b.logs[task.Pane]
-		b.logs[task.Pane] = ""
+		log := b.talks[task.Pane]
+		b.talks[task.Pane] = ""
 		assert.Equal(t, "refused: "+errUnheard.Error(), b.boss("forward", num(gone.ID), num(task.ID)))
-		b.logs[task.Pane] = log
+		b.talks[task.Pane] = log
 		b.app.Close(task.Session)
 		assert.Equal(t, "refused: "+errGone.Error(), b.boss("forward", num(gone.ID), num(task.ID)))
 	})

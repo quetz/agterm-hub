@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 // aStarts makes the rounds in the background, and gives how they end.
@@ -56,10 +56,9 @@ func TestWindow_TheRoundsEndWhenAgtermStaysAway(t *testing.T) {
 func TestWindow_ARoundThatFailsIsTriedAgain(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		logs := b.Logs
-		b.aReads(func(string, transcript.Look) (transcript.Turn, error) { return transcript.Turn{}, errors.New("no log") })
+		b.aReads(func(string, bool) (agent.Turn, error) { return agent.Turn{}, errors.New("no log") })
 		require.Error(t, b.Round(b.ctx()))
-		b.Logs = logs
+		b.aReads(b.turnOf)
 		b.reports(task, store.Report{Kind: store.KindStage, Text: "on it", Context: store.StageImplementing})
 		assert.Equal(t, "on it", b.aRow(task).Line)
 	})
@@ -81,7 +80,7 @@ func TestWindow_IsAtWorkUntilItsJobsAreDone(t *testing.T) {
 func TestWindow_APanicIsARoundThatFailed(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		b.task("fix the lexer")
-		b.aReads(func(string, transcript.Look) (transcript.Turn, error) { panic("oh") })
+		b.aReads(func(string, bool) (agent.Turn, error) { panic("oh") })
 		over := b.aStarts()
 		b.job(func() { panic("a job") })
 		time.Sleep(goneAfter - tick)
@@ -99,7 +98,7 @@ func TestWindow_ATaskOfAFlowShowsOnceItNeedsTheUser(t *testing.T) {
 		"a dialog":             func(b *bench, t store.Task) { b.aAsks(t, "Approve it?") },
 		"a text offered to it": func(b *bench, t store.Task) { b.aOffers(t, "approve it") },
 		"a turn cut off": func(b *bench, t store.Task) {
-			b.aTurn(t).State, b.aTurn(t).Cut = transcript.Stopped, transcript.APIError
+			b.aTurn(t).State, b.aTurn(t).Cut = agent.Stopped, agent.APIError
 			b.aRests(t)
 		},
 	} {
@@ -125,7 +124,7 @@ func TestWindow_AQuietTaskThatEndedIsForgotten(t *testing.T) {
 		}
 		done, closed, unread := b.aAdded("PR #7", true), b.aAdded("PR #8", true), b.aAdded("PR #9", true)
 		b.aFinishes(done, store.Report{Text: "read"})
-		b.logs[unread.Pane] = ""
+		b.talks[unread.Pane] = ""
 		b.aCloses(closed)
 		b.round()
 		assert.Equal(t, []bool{true, true, false}, []bool{forgotten(done), forgotten(closed), forgotten(unread)}, "one that cannot be read for a moment stays")
@@ -138,7 +137,7 @@ func TestWindow_AQuietTaskThatEndedIsForgotten(t *testing.T) {
 		assert.False(t, forgotten(kept), "a text of the user is under it")
 
 		unheard := b.aAdded("PR #11", true)
-		b.logs[unheard.Pane] = ""
+		b.talks[unheard.Pane] = ""
 		b.round()
 		assert.True(t, b.taskAt(unheard.ID).Quiet, "no hook told of it, so nothing is known that needs the user")
 	})

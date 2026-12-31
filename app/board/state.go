@@ -11,10 +11,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/forge"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 // chatLines is how many lines of the open chat the page gets at first.
@@ -573,33 +573,21 @@ func (w *Window) mergesOf(ctx context.Context, t store.Task, typed string) []str
 // Skills is what the box offers after a /: the skills of the task's Claude, those of the supervisor with no task or no list
 // there. A supervisor has no list before its first turn, and until then that of the newest one before it counts.
 func (w *Window) Skills(ctx context.Context, task int64) ([]Skill, error) {
-	own := w.Hooks.Log(w.Hub.Pane)
-	var logs []string
+	var of []string
 	if task != 0 {
 		t, err := w.Store.Task(ctx, w.id, task)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return nil, fmt.Errorf("read task %d: %w", task, err)
 		}
 		if t.Pane != "" {
-			logs = append(logs, w.Hooks.Log(t.Pane))
+			of = append(of, w.Hooks.Conversation(t.Pane))
 		}
 	}
-	for _, log := range append(logs, own) {
-		if log == "" {
-			continue
-		}
-		if found, err := transcript.Skills(log); err != nil || len(found) > 0 {
-			return skillsOf(found), err
-		}
-	}
-	if own == "" {
-		return []Skill{}, nil
-	}
-	found, err := transcript.SkillsBefore(own)
+	found, err := w.Agent.Skills(append(of, w.Hooks.Conversation(w.Hub.Pane))...)
 	return skillsOf(found), err
 }
 
-func skillsOf(found []transcript.Skill) []Skill {
+func skillsOf(found []agent.Skill) []Skill {
 	res := make([]Skill, len(found))
 	for i, s := range found {
 		res[i] = Skill(s)

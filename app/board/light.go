@@ -7,10 +7,10 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/autopilot"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 const lightIdle = statusIdle
@@ -253,7 +253,7 @@ func (w *Window) supervisorState(ctx context.Context) (string, error) {
 	if !ok {
 		return "", nil
 	}
-	turn, err := w.turn(s.log, false)
+	turn, err := w.turn(s.conversation, false)
 	if err != nil {
 		return "", err
 	}
@@ -326,6 +326,6 @@ func (w *Window) looseEnds(ctx context.Context, rows []*Row) (bool, error) {
 }
 
 // workEnded tells whether the last turn of a session is over.
-func workEnded(t transcript.Turn) bool {
-	return t.State == transcript.Ended || t.State == transcript.Stopped
+func workEnded(t agent.Turn) bool {
+	return t.State == agent.Ended || t.State == agent.Stopped
 }

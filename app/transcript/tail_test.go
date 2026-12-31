@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/umputun/agterm-hub/app/agent"
 )
 
 func newTail(t *testing.T) *tail {
@@ -14,7 +16,7 @@ func newTail(t *testing.T) *tail {
 	return &tail{path: filepath.Join(t.TempDir(), "log.jsonl"), marks: newMarks(testLabels, testReported)}
 }
 
-func (t *tail) turn(tb testing.TB, limit, held int64) Turn {
+func (t *tail) turn(tb testing.TB, limit, held int64) agent.Turn {
 	tb.Helper()
 	events, cut, err := t.read(limit, held)
 	require.NoError(tb, err)
@@ -34,7 +36,7 @@ func TestTail_HalfWrittenLineIsReadAgain(t *testing.T) {
 	}
 	appendTo(t, log.path, "\n"+jsonl(t, endedAt(2)))
 	got := log.turn(t, nearBytes, farBytes)
-	assert.Equal(t, []any{Ended, "Looking for it."}, []any{got.State, got.Said})
+	assert.Equal(t, []any{agent.Ended, "Looking for it."}, []any{got.State, got.Said})
 	assert.Len(t, log.events, 3)
 }
 
@@ -53,7 +55,7 @@ func TestTail_ReplacedLogIsReadAnew(t *testing.T) {
 			log.turn(t, nearBytes, farBytes)
 			writeTo(t, log.path, jsonl(t, tt.rows...))
 			got := log.turn(t, nearBytes, farBytes)
-			assert.Equal(t, []any{Ended, tt.want}, []any{got.State, got.Said})
+			assert.Equal(t, []any{agent.Ended, tt.want}, []any{got.State, got.Said})
 			assert.Len(t, log.events, 3)
 		})
 	}
@@ -64,7 +66,7 @@ func TestTail_EmptiedLogIsReadAnew(t *testing.T) {
 	writeTo(t, log.path, jsonl(t, userAt(0, "fix it"), saidAt(1, "Looking.")))
 	log.turn(t, nearBytes, farBytes)
 	writeTo(t, log.path, "")
-	assert.Equal(t, None, log.turn(t, nearBytes, farBytes).State)
+	assert.Equal(t, agent.None, log.turn(t, nearBytes, farBytes).State)
 	writeTo(t, log.path, jsonl(t, userAt(3, "and this"), saidAt(4, "Done."), endedAt(5)))
 	assert.Equal(t, "and this", log.turn(t, nearBytes, farBytes).LastTyped().Text)
 	assert.Len(t, log.events, 3)
@@ -119,6 +121,6 @@ func TestTail_LinksOfPRs(t *testing.T) {
 func TestTail_LinesThatAreNoObjectAreLeftOut(t *testing.T) {
 	log := newTail(t)
 	writeTo(t, log.path, "[1]\n\n{broken\n\"x\"\n"+jsonl(t, userAt(0, "fix it")))
-	assert.Equal(t, Running, log.turn(t, nearBytes, farBytes).State)
+	assert.Equal(t, agent.Running, log.turn(t, nearBytes, farBytes).State)
 	assert.Len(t, log.events, 1)
 }

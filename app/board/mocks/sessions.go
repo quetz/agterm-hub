@@ -27,13 +27,13 @@ import (
 //			ProjectsFunc: func(open []string) []string {
 //				panic("mock out the Projects method")
 //			},
-//			ReopenFunc: func(node agterm.Session, log string, task store.Task) (store.Reopen, error) {
+//			ReopenFunc: func(node agterm.Session, task store.Task) (store.Reopen, error) {
 //				panic("mock out the Reopen method")
 //			},
 //			TrustFunc: func(ctx context.Context, at sessions.Place, session string) (bool, error) {
 //				panic("mock out the Trust method")
 //			},
-//			WorkFolderFunc: func(node agterm.Session, log string, task store.Task) string {
+//			WorkFolderFunc: func(node agterm.Session, task store.Task) string {
 //				panic("mock out the WorkFolder method")
 //			},
 //		}
@@ -53,13 +53,13 @@ type SessionsMock struct {
 	ProjectsFunc func(open []string) []string
 
 	// ReopenFunc mocks the Reopen method.
-	ReopenFunc func(node agterm.Session, log string, task store.Task) (store.Reopen, error)
+	ReopenFunc func(node agterm.Session, task store.Task) (store.Reopen, error)
 
 	// TrustFunc mocks the Trust method.
 	TrustFunc func(ctx context.Context, at sessions.Place, session string) (bool, error)
 
 	// WorkFolderFunc mocks the WorkFolder method.
-	WorkFolderFunc func(node agterm.Session, log string, task store.Task) string
+	WorkFolderFunc func(node agterm.Session, task store.Task) string
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -84,8 +84,6 @@ type SessionsMock struct {
 		Reopen []struct {
 			// Node is the node argument value.
 			Node agterm.Session
-			// Log is the log argument value.
-			Log string
 			// Task is the task argument value.
 			Task store.Task
 		}
@@ -102,8 +100,6 @@ type SessionsMock struct {
 		WorkFolder []struct {
 			// Node is the node argument value.
 			Node agterm.Session
-			// Log is the log argument value.
-			Log string
 			// Task is the task argument value.
 			Task store.Task
 		}
@@ -217,23 +213,21 @@ func (mock *SessionsMock) ProjectsCalls() []struct {
 }
 
 // Reopen calls ReopenFunc.
-func (mock *SessionsMock) Reopen(node agterm.Session, log string, task store.Task) (store.Reopen, error) {
+func (mock *SessionsMock) Reopen(node agterm.Session, task store.Task) (store.Reopen, error) {
 	if mock.ReopenFunc == nil {
 		panic("SessionsMock.ReopenFunc: method is nil but Sessions.Reopen was just called")
 	}
 	callInfo := struct {
 		Node agterm.Session
-		Log  string
 		Task store.Task
 	}{
 		Node: node,
-		Log:  log,
 		Task: task,
 	}
 	mock.lockReopen.Lock()
 	mock.calls.Reopen = append(mock.calls.Reopen, callInfo)
 	mock.lockReopen.Unlock()
-	return mock.ReopenFunc(node, log, task)
+	return mock.ReopenFunc(node, task)
 }
 
 // ReopenCalls gets all the calls that were made to Reopen.
@@ -242,12 +236,10 @@ func (mock *SessionsMock) Reopen(node agterm.Session, log string, task store.Tas
 //	len(mockedSessions.ReopenCalls())
 func (mock *SessionsMock) ReopenCalls() []struct {
 	Node agterm.Session
-	Log  string
 	Task store.Task
 } {
 	var calls []struct {
 		Node agterm.Session
-		Log  string
 		Task store.Task
 	}
 	mock.lockReopen.RLock()
@@ -297,23 +289,21 @@ func (mock *SessionsMock) TrustCalls() []struct {
 }
 
 // WorkFolder calls WorkFolderFunc.
-func (mock *SessionsMock) WorkFolder(node agterm.Session, log string, task store.Task) string {
+func (mock *SessionsMock) WorkFolder(node agterm.Session, task store.Task) string {
 	if mock.WorkFolderFunc == nil {
 		panic("SessionsMock.WorkFolderFunc: method is nil but Sessions.WorkFolder was just called")
 	}
 	callInfo := struct {
 		Node agterm.Session
-		Log  string
 		Task store.Task
 	}{
 		Node: node,
-		Log:  log,
 		Task: task,
 	}
 	mock.lockWorkFolder.Lock()
 	mock.calls.WorkFolder = append(mock.calls.WorkFolder, callInfo)
 	mock.lockWorkFolder.Unlock()
-	return mock.WorkFolderFunc(node, log, task)
+	return mock.WorkFolderFunc(node, task)
 }
 
 // WorkFolderCalls gets all the calls that were made to WorkFolder.
@@ -322,12 +312,10 @@ func (mock *SessionsMock) WorkFolder(node agterm.Session, log string, task store
 //	len(mockedSessions.WorkFolderCalls())
 func (mock *SessionsMock) WorkFolderCalls() []struct {
 	Node agterm.Session
-	Log  string
 	Task store.Task
 } {
 	var calls []struct {
 		Node agterm.Session
-		Log  string
 		Task store.Task
 	}
 	mock.lockWorkFolder.RLock()

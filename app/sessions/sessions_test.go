@@ -11,8 +11,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/claude"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/sessions/mocks"
 )
@@ -35,16 +37,20 @@ type rig struct {
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
-	root := resolved(t.TempDir())
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
 	r := &rig{rules: "the rules", code: filepath.Join(root, "code"),
 		set: &config.Settings{Claude: []string{"claude"}, Codex: "codex", Agy: "agy", PermissionMode: "own", SupervisorEffort: "low", NewProjects: "hub", PanelSize: 95}}
 	r.app = agtermtest.Start(t, func(a *agtermtest.App) { a.Settle = 1; a.OnCommand = r.play })
+	settings := func() config.Settings { return *r.set }
+	home := filepath.Join(root, "home")
 	r.Sessions = New(Params{
+		Agent:    claude.New(claude.Params{Settings: settings, Home: home}),
 		Agterm:   func(socket string) Agterm { return agterm.New(socket) },
-		Settings: func() config.Settings { return *r.set },
+		Settings: settings,
 		Hooks:    &mocks.HooksMock{StatusFunc: func(string) string { return r.status }},
 		Words:    &mocks.WordsMock{SupervisorFunc: func() string { return r.rules }, ChatFunc: func() string { return "the chats" }},
-		Folder:   filepath.Join(root, "state"), Home: filepath.Join(root, "home"),
+		Folder:   filepath.Join(root, "state"), Home: home,
 		Ready: func(context.Context) bool { return !r.bare },
 		Run: func(context.Context, string) ([]byte, error) {
 			out, err := r.limits()
@@ -52,6 +58,8 @@ func newRig(t *testing.T) *rig {
 		}})
 	return r
 }
+
+func anAgent() agent.Agent { return claude.New(claude.Params{}) }
 
 func (r *rig) play(c agtermtest.Command) {
 	if c.Cmd != "session.restart" {
@@ -61,7 +69,7 @@ func (r *rig) play(c agtermtest.Command) {
 	command, _ := c.Args["command"].(string)
 	r.app.ChangeSession(c.Session, func(s *agtermtest.Session) {
 		if pane == agterm.Left {
-			s.Left.Screen, s.Left.Cursor = box, boxColumn
+			s.Left.Screen, s.Left.Cursor = box, 2
 		}
 	})
 	if r.onRun != nil {

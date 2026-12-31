@@ -254,7 +254,7 @@ func TestBroker_AWindowWithoutAHubGetsAnEmptyAnswerAtOnce(t *testing.T) {
 		assert.Equal(t, Reply{}, e.tell(ev), hook)
 	}
 	assert.False(t, e.Listens("P1"))
-	assert.Equal(t, "/logs/C1.jsonl", e.Log("P1"), "a hub that opens later has to find it")
+	assert.Equal(t, "/logs/C1.jsonl", e.Log(e.Conversation("P1")), "a hub that opens later has to find it")
 	assert.Equal(t, []string{"one"}, e.left())
 }
 
@@ -284,7 +284,7 @@ func TestBroker_AnEventItCannotReadIsNone(t *testing.T) {
 func TestBroker_AFieldOfAnotherTypeIsAsAMissingOne(t *testing.T) {
 	e := newEnv(t)
 	e.tell(event(Stop, 0, fields{"background_tasks": "none", "source": 5, "new": fields{"x": 1}}))
-	assert.Equal(t, "/logs/C1.jsonl", e.Log("P1"))
+	assert.Equal(t, "/logs/C1.jsonl", e.Log(e.Conversation("P1")))
 	assert.Equal(t, statusCompleted, e.Status("S1"))
 }
 
@@ -297,8 +297,8 @@ func TestBroker_KeepsSoManyPanesAndForgetsTheOneQuietLongest(t *testing.T) {
 		_, _ = e.handle(t.Context(), ev)
 	}
 	assert.Len(t, e.panes, panesMax)
-	assert.Empty(t, e.Log("P1"))
-	assert.NotEmpty(t, e.Log("P2"))
+	assert.Empty(t, e.Log(e.Conversation("P1")))
+	assert.NotEmpty(t, e.Log(e.Conversation("P2")))
 }
 
 func TestBroker_TheEndOfASessionEndsItsWaiter(t *testing.T) {
@@ -311,7 +311,7 @@ func TestBroker_TheEndOfASessionEndsItsWaiter(t *testing.T) {
 	assert.True(t, e.Listens("P1"), "that conversation was left before")
 	e.tell(event(SessionEnd, 0, fields{"reason": "prompt_input_exit"}))
 	assert.Equal(t, Reply{}, l.reply())
-	assert.Empty(t, e.Log("P1"))
+	assert.Empty(t, e.Log(e.Conversation("P1")))
 	assert.Empty(t, e.Status("S1"))
 }
 
@@ -321,7 +321,7 @@ func TestBroker_ALateEndOfASessionLeavesTheOneThatWentOn(t *testing.T) {
 	e.tell(event(Stop, now-9, nil))
 	e.tell(event(SessionStart, now-5, fields{"source": "resume"}))
 	e.tell(event(SessionEnd, now-6, fields{"reason": "prompt_input_exit"}))
-	assert.Equal(t, "/logs/C1.jsonl", e.Log("P1"))
+	assert.Equal(t, "/logs/C1.jsonl", e.Log(e.Conversation("P1")))
 }
 
 func inP2(ev Event) Event {
@@ -343,13 +343,13 @@ func TestBroker_AConversationIsInThePaneWhereItWentOn(t *testing.T) {
 	e.tell(inP2(ask(Tool, now-4, oneQuestion, nil)))
 	e.tell(inP2(bash(Permission, now-3, "make", nil)))
 	e.tell(event(ToolDone, now-6, nil))
-	assert.Empty(t, e.Log("P1"), "that one was late")
+	assert.Empty(t, e.Log(e.Conversation("P1")), "that one was late")
 	assert.NotNil(t, e.Asked("C1"))
 	assert.Equal(t, []string{"make"}, e.commands())
 
 	e.tell(event(Prompt, now-2, nil))
-	assert.Equal(t, "/logs/C1.jsonl", e.Log("P1"), "it went back")
-	assert.Empty(t, e.Log("P2"))
+	assert.Equal(t, "/logs/C1.jsonl", e.Log(e.Conversation("P1")), "it went back")
+	assert.Empty(t, e.Log(e.Conversation("P2")))
 	assert.Nil(t, e.Asked("C1"))
 }
 

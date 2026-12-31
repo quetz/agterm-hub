@@ -3,6 +3,8 @@ package transcript
 import (
 	"regexp"
 	"strings"
+
+	"github.com/umputun/agterm-hub/app/agent"
 )
 
 // Labels are the texts that begin the mail of the hub, by which its rows are told from what was typed in the session.
@@ -13,13 +15,6 @@ type Labels struct {
 	Brief   string   // over what the hub added below a text of the user
 	Notice  string   // over a note of the server, which is no work
 	Other   []string // over all other mail of the hub, such as a job or a question of the supervisor
-}
-
-// Text is something the user wrote to a session.
-type Text struct {
-	Text string
-	At   float64
-	Page bool // it came from the page, not from the session's own box
 }
 
 const (
@@ -242,7 +237,7 @@ func (m marks) work(r *row, p prompt) bool {
 }
 
 // reports tells whether a call is a report to the hub.
-func (m marks) reports(c *Call) bool {
+func (m marks) reports(c *agent.Call) bool {
 	return m.reported != nil && m.reported.MatchString(c.Command())
 }
 

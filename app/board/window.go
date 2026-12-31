@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/forge"
@@ -23,12 +24,10 @@ import (
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 	"github.com/umputun/agterm-hub/app/words"
 )
 
 //go:generate moq -out mocks/agterm.go -pkg mocks -skip-ensure -fmt goimports . Agterm
-//go:generate moq -out mocks/logs.go -pkg mocks -skip-ensure -fmt goimports . Logs
 //go:generate moq -out mocks/hooks.go -pkg mocks -skip-ensure -fmt goimports . Hooks
 //go:generate moq -out mocks/dialogs.go -pkg mocks -skip-ensure -fmt goimports . Dialogs
 //go:generate moq -out mocks/sessions.go -pkg mocks -skip-ensure -fmt goimports . Sessions
@@ -59,22 +58,15 @@ type Agterm interface {
 	SubmitReview(ctx context.Context, id string, answers agterm.Answers) (agterm.Review, error)
 }
 
-// Logs reads what Claude Code writes about a session.
-type Logs interface {
-	// Turn is the last turn in a log, an empty one for a log that is not there yet.
-	Turn(path string, look transcript.Look) (transcript.Turn, error)
-}
-
 // Hooks is what the hooks of the sessions say, and the way a message gets to one. A pane is named by its id.
 type Hooks interface {
-	// Log is the transcript of the Claude in a pane, "" while none is known.
-	Log(pane string) string
+	// Conversation is the one in a pane, "" while none is known.
+	Conversation(pane string) string
 	Listens(pane string) bool
-	Takes(pane string, turn transcript.Turn) bool
-	CutOff(pane string, turn transcript.Turn, typed float64) bool
+	Takes(pane string, turn agent.Turn) bool
+	CutOff(pane string, turn agent.Turn, typed float64) bool
 	// Deliver says that a message is in the record for a pane. wake is for words of the user after a turn that was cut off.
 	Deliver(pane string, wake bool)
-	Asked(conversation string) *transcript.Asked
 	// Held is the question of a conversation that waits for an answer from here, and Answer gives it, with the text for each
 	// of its questions. That returns hooks.ErrNotHeld when the session does not get it. Drop lets go of one that is over.
 	Held(conversation string) (hooks.Held, bool)
@@ -127,9 +119,9 @@ type Center interface {
 type Sessions interface {
 	Open(ctx context.Context, o sessions.Opening) (sessions.Opened, error)
 	// Reopen is how the conversation of a task can be opened again after a pause.
-	Reopen(node agterm.Session, log string, task store.Task) (store.Reopen, error)
-	// WorkFolder is the folder with the files of a task, its worktree or its project. The log can be "".
-	WorkFolder(node agterm.Session, log string, task store.Task) string
+	Reopen(node agterm.Session, task store.Task) (store.Reopen, error)
+	// WorkFolder is the folder with the files of a task, its worktree or its project.
+	WorkFolder(node agterm.Session, task store.Task) string
 	// Trust tells whether the Claude in a session asks whether to trust its folder.
 	Trust(ctx context.Context, at sessions.Place, session string) (bool, error)
 	Limits(ctx context.Context) (sessions.Limits, error)
@@ -166,7 +158,7 @@ type Params struct {
 	Hub       store.Hub
 	Store     *store.Store
 	Agterm    Agterm
-	Logs      Logs
+	Agent     agent.Agent
 	Hooks     Hooks
 	Dialogs   Dialogs
 	Sessions  Sessions
@@ -178,12 +170,6 @@ type Params struct {
 	Settings  func() config.Settings
 	Now       func() time.Time
 	Since     float64 // when the server began, which the waiting hooks come back to within seconds
-	// FindLog is the transcript of a conversation, false when it is gone
-	FindLog func(conversation string) (string, bool)
-	// ReadFacts reads what the logs of these conversations say of the work in the spans, false when none is there
-	ReadFacts func(ctx context.Context, conversations []string, spans []transcript.Span) (transcript.Facts, bool, error)
-	// Account is the name of the command that uses a config folder of Claude Code, "" for none
-	Account func(folder string) string
 	// Others gives the other windows of the same agterm that have a hub
 	Others func() []*Window
 	// Finder shows a file there, and opens and runs nothing of it
@@ -357,7 +343,7 @@ func (w *Window) task(ctx context.Context, id int64) (store.Task, error) {
 
 // supervisor is the hub's own Claude in the shape of a task.
 func (w *Window) supervisor() store.Task {
-	return store.Task{Window: w.id, Session: w.Hub.Session, Pane: w.Hub.Pane, Conversation: stem(w.Hooks.Log(w.Hub.Pane)), Title: "agterm-hub"}
+	return store.Task{Window: w.id, Session: w.Hub.Session, Pane: w.Hub.Pane, Conversation: w.Hooks.Conversation(w.Hub.Pane), Title: "agterm-hub"}
 }
 
 // isOpening tells whether the session of a task is being opened right now.

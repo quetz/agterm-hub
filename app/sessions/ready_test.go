@@ -48,7 +48,7 @@ func play(steps ...pane) (*mocks.AgtermMock, site) {
 }
 
 func start() starting {
-	return starting{session: "S", command: "claude2 --effort low", awaited: true, runs: func(program string) bool { return program == "claude2" }}
+	return starting{agent: anAgent(), session: "S", command: "claude2 --effort low", awaited: true, runs: func(program string) bool { return program == "claude2" }}
 }
 
 func TestSite_ReadyWaitsForTheInputBox(t *testing.T) {

@@ -77,7 +77,7 @@ func conversationsIn(lines []store.Entry) []string {
 func (w *Window) logsOf(conversations []string) string {
 	var paths []string
 	for _, conversation := range conversations {
-		if path, ok := w.FindLog(conversation); ok {
+		if path := w.Agent.Record(conversation); path != "" {
 			paths = append(paths, path)
 		}
 	}

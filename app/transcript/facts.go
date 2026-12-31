@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/umputun/agterm-hub/app/agent"
 )
 
 var (
@@ -25,14 +27,11 @@ var (
 	reviewed = regexp.MustCompile(`(?m)^webrev: page ([0-9A-F-]{36})\b`)
 )
 
-// Span is a time a task was worked on, in seconds since 1970, both ends included.
-type Span struct{ Since, Until float64 }
-
 // Work is what ReadFacts looks at.
 type Work struct {
 	Folders       []string // the config folders of Claude Code, one for each account
 	Conversations []string
-	Spans         []Span // one conversation can have had other tasks before, between and after them
+	Spans         []agent.Span // one conversation can have had other tasks before, between and after them
 }
 
 // Facts are what the logs of a task say about how it ran. Lists are in the order things came.
@@ -126,7 +125,7 @@ func (c *counter) told() Facts {
 	return res
 }
 
-func (c *counter) read(ctx context.Context, path string, spans []Span) (there bool, err error) {
+func (c *counter) read(ctx context.Context, path string, spans []agent.Span) (there bool, err error) {
 	f, err := os.Open(path) //nolint:gosec // the path of a log
 	if err != nil {
 		return false, err //nolint:wrapcheck // the caller says what was read
@@ -144,7 +143,7 @@ func (c *counter) read(ctx context.Context, path string, spans []Span) (there bo
 			return nil
 		}
 		at := float64(r.Timestamp)
-		if slices.ContainsFunc(spans, func(s Span) bool { return s.Since <= at && at <= s.Until }) {
+		if slices.ContainsFunc(spans, func(s agent.Span) bool { return s.Since <= at && at <= s.Until }) {
 			there = true
 			c.add(&r)
 		}

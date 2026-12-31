@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/umputun/agterm-hub/app/agent"
 )
 
 const testPage = "11111111-2222-3333-4444-555555555555"
@@ -25,7 +27,7 @@ func (h factsHome) write(t *testing.T, folder, conversation string, rows ...fiel
 }
 
 func (h factsHome) work(conversations ...string) Work {
-	return Work{Folders: []string{h.one, h.two}, Conversations: conversations, Spans: []Span{{base + 50, base + 200}, {base + 300, base + 400}}}
+	return Work{Folders: []string{h.one, h.two}, Conversations: conversations, Spans: []agent.Span{{base + 50, base + 200}, {base + 300, base + 400}}}
 }
 
 func messageAt(second float64, id, model, effort string, tokens int, blocks ...any) fields {

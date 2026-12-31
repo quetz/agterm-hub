@@ -3,6 +3,8 @@ package transcript
 import (
 	"slices"
 	"strings"
+
+	"github.com/umputun/agterm-hub/app/agent"
 )
 
 // event is what one row says about a turn. The words of a row that say nothing about it are gone by then.
@@ -10,7 +12,7 @@ type event struct {
 	off   int64   // where its line starts in the file
 	at    float64 // 0 when the row has no time
 	parts []part
-	typed *Text // what the user wrote in it
+	typed *agent.Text // what the user wrote in it
 
 	starts  bool // a turn begins
 	noted   bool // with a note of the server in the mail that started it
@@ -38,7 +40,7 @@ const (
 type part struct {
 	kind   partKind
 	text   string
-	call   *Call
+	call   *agent.Call
 	id     string
 	failed bool
 }
@@ -49,7 +51,7 @@ func (m marks) event(r *row, off int64) (event, bool) {
 	e := event{off: off, at: float64(r.Timestamp), starts: p.starts, claude: r.Type == rowAssistant || r.Type == rowCallStarted,
 		ended: r.Type == rowSystem && r.Subtype == turnDuration}
 	if p.typed {
-		e.typed = &Text{Text: p.text, At: e.at, Page: p.page}
+		e.typed = &agent.Text{Text: p.text, At: e.at, Page: p.page}
 	}
 	if p.starts && r.Message.Content.plain {
 		e.noted, e.onlyFor = m.notices(r.Message.Content.text)

@@ -4,8 +4,11 @@ import (
 	"cmp"
 	"maps"
 	"math"
+	"path/filepath"
 	"slices"
+	"strings"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/transcript"
 )
 
@@ -211,30 +214,30 @@ func (p *pane) says(status string, at, now float64) {
 	if p.Status != status || p.Stated > at {
 		p.Status, p.Stated = status, at
 	}
-	maps.DeleteFunc(p.went, func(agent string, went float64) bool { return went <= p.hides(agent) })
+	maps.DeleteFunc(p.went, func(subagent string, went float64) bool { return went <= p.hides(subagent) })
 }
 
 // hides is the time before which every prompt of a subagent, or with "" of the Claude itself, is over.
-func (p *pane) hides(agent string) float64 {
-	if agent != "" && p.Status == statusActive {
+func (p *pane) hides(subagent string) float64 {
+	if subagent != "" && p.Status == statusActive {
 		return p.Stated
 	}
 	return max(p.Stated, p.told)
 }
 
 // blocked says that a prompt of the Claude itself or of a subagent opened.
-func (p *pane) blocked(agent string, at, now float64) {
-	if before(at, p.hides(agent), now) {
+func (p *pane) blocked(subagent string, at, now float64) {
+	if before(at, p.hides(subagent), now) {
 		return
 	}
-	if before(at, p.went[agent], now) {
+	if before(at, p.went[subagent], now) {
 		p.Allowed = newest(p.Allowed, at, now)
 		return
 	}
 	if p.Blocks == nil {
 		p.Blocks = map[string]float64{}
 	}
-	p.Blocks[agent] = newest(p.Blocks[agent], at, now)
+	p.Blocks[subagent] = newest(p.Blocks[subagent], at, now)
 }
 
 // agents is what an event of a subagent changes. Its work must not hide what the session itself waits with.
@@ -297,14 +300,34 @@ func (p *pane) news() {
 	}
 }
 
-// Log is the transcript of the Claude in a pane, "" for none.
-func (b *Broker) Log(paneID string) string {
+// Conversation is the one in a pane, "" while no hook has named its log.
+func (b *Broker) Conversation(paneID string) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if p := b.panes[paneID]; p != nil {
-		return p.Log
+		return p.logged()
 	}
 	return ""
+}
+
+// Log is the transcript of a conversation that is in a pane, "" for none.
+func (b *Broker) Log(conversation string) string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, p := range b.panes {
+		if conversation != "" && p.logged() == conversation {
+			return p.Log
+		}
+	}
+	return ""
+}
+
+// logged is the conversation by the name of its log, "" without one.
+func (p *pane) logged() string {
+	if p.Log == "" {
+		return ""
+	}
+	return strings.TrimSuffix(filepath.Base(p.Log), filepath.Ext(p.Log))
 }
 
 // Listens is whether something waits to wake the Claude in a pane.
@@ -317,8 +340,8 @@ func (b *Broker) Listens(paneID string) bool {
 
 // Takes is whether something will read the mail of a pane: its waiter, or the turn t of its log that runs, or one that
 // just began and is not in the log yet.
-func (b *Broker) Takes(paneID string, t transcript.Turn) bool {
-	if t.State == transcript.Running {
+func (b *Broker) Takes(paneID string, t agent.Turn) bool {
+	if t.State == agent.Running {
 		return true
 	}
 	b.mu.Lock()
@@ -336,12 +359,12 @@ func (b *Broker) Takes(paneID string, t transcript.Turn) bool {
 
 // CutOff is whether only the mark of a turn that was cut off, by Esc or an error, holds back a text the user typed after
 // that. Claude Code runs no hook at such an end.
-func (b *Broker) CutOff(paneID string, t transcript.Turn, typed float64) bool {
+func (b *Broker) CutOff(paneID string, t agent.Turn, typed float64) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	p := b.panes[paneID]
 	// a newer mark is that of a turn the user starts there right now
-	if p == nil || p.waiter == nil || t.State != transcript.Stopped || p.Busy == 0 || p.Busy >= t.Ended || t.Ended >= typed {
+	if p == nil || p.waiter == nil || t.State != agent.Stopped || p.Busy == 0 || p.Busy >= t.Ended || t.Ended >= typed {
 		return false
 	}
 	p.cut = p.Busy

@@ -1,0 +1,97 @@
+package agent
+
+// State is where the last turn of a conversation stands.
+type State string
+
+// states of a turn
+const (
+	None    State = "none"    // there was no turn yet
+	Running State = "running" // it runs, or waits for an answer
+	Ended   State = "ended"
+	Stopped State = "stopped" // it was cut off
+	Unknown State = "unknown" // its start is out of sight
+)
+
+// Cut is what cut a turn off.
+type Cut string
+
+// causes of a turn that was cut off
+const (
+	Interrupted Cut = "interrupted"
+	APIError    Cut = "API error"
+)
+
+// Turn is the current or last turn of a conversation. Turns that only a note of the server started are left out of it.
+// Its lists are shared with other callers and never changed.
+type Turn struct {
+	State   State
+	Started float64 // 0 when its start is out of sight
+	Ended   float64 // 0 while it runs
+	Since   float64 // where the part of the conversation that was read begins, 0 for all of it
+	Cut     Cut     // "" for a turn that was not cut off
+	Failure string  // the start of the agent's own words of an API error, "" once it went on
+	Noticed bool    // a note of the server was in the mail that started it
+
+	Said   string // the last words of this turn, "" for none
+	SaidAt float64
+	Reply  string // the last words of the newest turn that is over
+	Typed  []Text // what the user wrote, also before this turn, as far back as was read; oldest first
+
+	Ask        *Ask            // the question dialog that is open
+	Unanswered []Question      // of a dialog the user closed, which ended the turn
+	Calls      []Call          // the other calls without a result, in the order they began
+	Results    map[string]bool // the ids of the calls that have one
+	PRs        []string        // links of the PRs the session opened or wrote to, sorted
+}
+
+// LastTyped is what the user wrote last, empty when that is out of sight.
+func (t Turn) LastTyped() Text {
+	if len(t.Typed) == 0 {
+		return Text{}
+	}
+	return t.Typed[len(t.Typed)-1]
+}
+
+// Answered tells whether the call with this id has its result.
+func (t Turn) Answered(id string) bool { return t.Results[id] }
+
+// Text is something the user wrote to a session.
+type Text struct {
+	Text string
+	At   float64
+	Page bool // it came from the page, not from the session's own box
+}
+
+// Call is a tool call.
+type Call struct {
+	ID    string
+	Name  string
+	Input map[string]any // long texts are cut, but for a command
+}
+
+// Command is the command of a shell call, "" for any other.
+func (c Call) Command() string {
+	res, _ := c.Input["command"].(string)
+	return res
+}
+
+// Ask is an open question dialog.
+type Ask struct {
+	ID        string
+	Context   string // what was said right before it
+	Questions []Question
+}
+
+// Question is one question of a dialog.
+type Question struct {
+	Text    string   `json:"question"`
+	Header  string   `json:"header"`
+	Multi   bool     `json:"multiSelect"`
+	Options []Option `json:"options"`
+}
+
+// Option is one answer a question offers.
+type Option struct {
+	Label string `json:"label"`
+	About string `json:"description"`
+}

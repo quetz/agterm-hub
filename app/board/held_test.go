@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
@@ -19,7 +20,7 @@ import (
 
 // cHeld has the Claude of a task open a question dialog that its hook holds and whose screen cannot be read. An answer
 // has the session go on.
-func cHeld(b *bench, t store.Task, questions ...transcript.Question) *hooks.Held {
+func cHeld(b *bench, t store.Task, questions ...agent.Question) *hooks.Held {
 	b.t.Helper()
 	input, err := json.Marshal(map[string]any{"questions": questions})
 	require.NoError(b.t, err)
@@ -50,7 +51,7 @@ func cShown(b *bench, id int64) *screen.Ask {
 	return d.(details).Prompt.Ask
 }
 
-func cSeveral(q transcript.Question) transcript.Question { q.Multi = true; return q }
+func cSeveral(q agent.Question) agent.Question { q.Multi = true; return q }
 
 func TestWindow_HeldQuestionIsAnsweredThroughItsHook(t *testing.T) {
 	inWindow(t, func(b *bench) {
@@ -98,7 +99,7 @@ func TestWindow_AnswerGoesOnlyToTheHeldQuestionThatWasSeen(t *testing.T) {
 				seen := cShown(b, task.ID).Key
 				if tt.other {
 					h.ID = "ask2"
-					b.turns[b.logs[task.Pane]].Ask.ID = "ask2"
+					b.turns[b.talks[task.Pane]].Ask.ID = "ask2"
 				}
 				_, err := b.Answer(b.ctx(), Answer{Task: task.ID, Key: seen, Picks: tt.picks})
 				require.ErrorIs(t, err, tt.want)
@@ -128,7 +129,7 @@ func TestWindow_HeldQuestionIsAnsweredOnce(t *testing.T) {
 		assert.Len(t, b.hooks.AnswerCalls(), 1)
 		assert.Empty(t, b.dialogs.AnswerCalls())
 
-		b.turns[b.logs[task.Pane]].Ask.ID = "ask2"
+		b.turns[b.talks[task.Pane]].Ask.ID = "ask2"
 		_, err = b.Answer(b.ctx(), req)
 		require.NoError(t, err, "the next one is answered with keys")
 		assert.Len(t, b.dialogs.AnswerCalls(), 1)
@@ -139,15 +140,15 @@ func TestWindow_HeldQuestionThatIsOverIsLetGo(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name   string
-		change func(b *bench, turn *transcript.Turn)
+		change func(b *bench, turn *agent.Turn)
 	}{
-		{"the turn ended", func(b *bench, turn *transcript.Turn) {
-			turn.State, turn.Ended, turn.Ask = transcript.Ended, b.now(), nil
+		{"the turn ended", func(b *bench, turn *agent.Turn) {
+			turn.State, turn.Ended, turn.Ask = agent.Ended, b.now(), nil
 		}},
-		{"it was closed", func(b *bench, turn *transcript.Turn) {
-			turn.State, turn.Ended, turn.Ask = transcript.Stopped, b.now(), nil
+		{"it was closed", func(b *bench, turn *agent.Turn) {
+			turn.State, turn.Ended, turn.Ask = agent.Stopped, b.now(), nil
 		}},
-		{"the next turn runs", func(b *bench, turn *transcript.Turn) { turn.Started, turn.Ask = b.now(), nil }},
+		{"the next turn runs", func(b *bench, turn *agent.Turn) { turn.Started, turn.Ask = b.now(), nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -156,7 +157,7 @@ func TestWindow_HeldQuestionThatIsOverIsLetGo(t *testing.T) {
 				cHeld(b, task, cQuestion("Which?", "a", "b"))
 				seen := cShown(b, task.ID).Key
 				time.Sleep(time.Second)
-				tt.change(b, b.turns[b.logs[task.Pane]])
+				tt.change(b, b.turns[b.talks[task.Pane]])
 				b.dialogs.AnswerFunc = func(context.Context, screen.Look, string, []screen.Pick) (screen.Result, error) {
 					return "", errNotAsked
 				}
@@ -184,8 +185,8 @@ func TestWindow_HeldQuestionThatWasAnsweredInItsSessionIsLetGo(t *testing.T) {
 `), 0o600))
 		turn, err := transcript.New(transcript.Labels{}, nil).Turn(path, transcript.Look{})
 		require.NoError(t, err)
-		require.Equal(t, transcript.Running, turn.State)
-		b.turns[b.logs[task.Pane]] = &turn
+		require.Equal(t, agent.Running, turn.State)
+		b.turns[b.talks[task.Pane]] = &turn
 		b.dialogs.AnswerFunc = func(context.Context, screen.Look, string, []screen.Pick) (screen.Result, error) {
 			return "", errNotAsked
 		}
@@ -202,7 +203,7 @@ func TestWindow_QuestionItsHookNamesOtherwiseIsKnownByItsWords(t *testing.T) {
 		h := cHeld(b, task, cQuestion("Which?", "a", "b"))
 		h.ID, h.Call = "random", ""
 		require.NotNil(t, cShown(b, task.ID))
-		b.turns[b.logs[task.Pane]].Ask.Questions = []transcript.Question{cQuestion("Another?", "a", "b")}
+		b.turns[b.talks[task.Pane]].Ask.Questions = []agent.Question{cQuestion("Another?", "a", "b")}
 		assert.Nil(t, cShown(b, task.ID))
 		assert.Empty(t, b.hooks.DropCalls())
 	})
@@ -260,8 +261,8 @@ func TestWindow_HeldQuestionIsClosedOnItsScreen(t *testing.T) {
 		shown.Key = "dialog1"
 		b.prompts[task.Pane] = screen.Prompt{Ask: &shown}
 		b.dialogs.CloseFunc = func(context.Context, screen.Look, string) (bool, error) {
-			turn := b.turns[b.logs[task.Pane]]
-			turn.State, turn.Ended, turn.Unanswered, turn.Ask = transcript.Stopped, b.now(), turn.Ask.Questions, nil
+			turn := b.turns[b.talks[task.Pane]]
+			turn.State, turn.Ended, turn.Unanswered, turn.Ask = agent.Stopped, b.now(), turn.Ask.Questions, nil
 			return true, nil
 		}
 		require.NoError(t, b.CloseCard(b.ctx(), Close{Task: task.ID, Key: ask.Key}))

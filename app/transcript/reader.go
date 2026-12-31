@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"sync"
 	"time"
+
+	"github.com/umputun/agterm-hub/app/agent"
 )
 
 const (
@@ -34,7 +36,7 @@ type session struct {
 	mu     sync.Mutex
 	tail   tail
 	seen   version // what the turn was made from
-	turn   Turn
+	turn   agent.Turn
 	short  bool  // the user wrote nothing in the part that was read, and there is more before it
 	reach  int64 // how far back the last turn was found to start, which spares the next look a new read
 	filled bool
@@ -61,13 +63,13 @@ func New(labels Labels, reported *regexp.Regexp) *Reader {
 
 // Turn is the current or last turn in a log. A log that does not exist yet has none: Claude Code writes the file at the
 // first prompt of a conversation.
-func (r *Reader) Turn(path string, look Look) (Turn, error) {
+func (r *Reader) Turn(path string, look Look) (agent.Turn, error) {
 	st, err := os.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return Turn{State: None}, nil
+		return agent.Turn{State: agent.None}, nil
 	}
 	if err != nil {
-		return Turn{}, fmt.Errorf("look at the transcript: %w", err)
+		return agent.Turn{}, fmt.Errorf("look at the transcript: %w", err)
 	}
 	s := r.session(path)
 	s.mu.Lock()
@@ -80,7 +82,7 @@ func (r *Reader) Turn(path string, look Look) (Turn, error) {
 		return s.turn, nil
 	}
 	if err := r.renew(s, look); err != nil {
-		return Turn{}, fmt.Errorf("read the transcript: %w", err)
+		return agent.Turn{}, fmt.Errorf("read the transcript: %w", err)
 	}
 	s.seen, s.filled = now, true
 	return s.turn, nil
@@ -112,7 +114,7 @@ func (r *Reader) renew(s *session, look Look) error {
 		return err
 	}
 	short, reach := cut && t.LastTyped().At == 0, int64(0)
-	if t.State == Unknown || look.Typed && short {
+	if t.State == agent.Unknown || look.Typed && short {
 		short = false
 		// the pictures of one turn can push its start out of any fixed length
 		for reach = r.far; ; reach *= 2 {
@@ -133,10 +135,10 @@ func (r *Reader) renew(s *session, look Look) error {
 }
 
 // read makes a turn of the last limit bytes, and tells whether the log begins before them.
-func (s *session) read(limit, far int64, asked *Asked) (Turn, bool, error) {
+func (s *session) read(limit, far int64, asked *Asked) (agent.Turn, bool, error) {
 	all, cut, err := s.tail.read(limit, max(limit, far, s.reach))
 	if err != nil {
-		return Turn{}, false, err
+		return agent.Turn{}, false, err
 	}
 	events := withoutNotices(all)
 	t := turnOf(events, cut, asked)

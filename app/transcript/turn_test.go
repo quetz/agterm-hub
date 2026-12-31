@@ -7,14 +7,16 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/umputun/agterm-hub/app/agent"
 )
 
-func turnFrom(t *testing.T, cut bool, asked *Asked, rows ...fields) Turn {
+func turnFrom(t *testing.T, cut bool, asked *Asked, rows ...fields) agent.Turn {
 	t.Helper()
 	return turnOf(withoutNotices(eventsOf(t, rows...)), cut, asked)
 }
 
-func calls(t Turn) []string {
+func calls(t agent.Turn) []string {
 	res := make([]string, 0, len(t.Calls))
 	for _, c := range t.Calls {
 		res = append(res, c.ID+" "+c.Name+" "+c.Command())
@@ -22,7 +24,7 @@ func calls(t Turn) []string {
 	return res
 }
 
-func asks(t Turn) []string {
+func asks(t agent.Turn) []string {
 	res := []string{}
 	if t.Ask != nil {
 		for _, q := range t.Ask.Questions {
@@ -36,8 +38,8 @@ func TestTurn_Running(t *testing.T) {
 	rows := []fields{endedAt(0), userAt(1, "fix the bug"), claudeAt(2, callBlock("a", "Bash", fields{"command": "go test"}), callBlock("b", "Read", fields{"file_path": "/x"})),
 		resultAt(3, "a", false), saidAt(4, "tests pass")}
 	got := turnFrom(t, false, nil, rows...)
-	assert.Equal(t, Running, got.State)
-	assert.Equal(t, []Text{{Text: "fix the bug", At: base + 1}}, got.Typed)
+	assert.Equal(t, agent.Running, got.State)
+	assert.Equal(t, []agent.Text{{Text: "fix the bug", At: base + 1}}, got.Typed)
 	assert.Equal(t, []any{"tests pass", base + 4.0, base + 1.0, 0.0}, []any{got.Said, got.SaidAt, got.Started, got.Ended})
 	assert.Equal(t, []string{"b Read "}, calls(got))
 	assert.True(t, got.Answered("a"))
@@ -51,12 +53,12 @@ func TestTurn_Running(t *testing.T) {
 
 func TestTurn_Ended(t *testing.T) {
 	got := turnFrom(t, false, nil, userAt(0, "do it"), saidAt(1, "Done."), endedAt(2))
-	assert.Equal(t, []any{Ended, base + 2.0, "Done.", Cut("")}, []any{got.State, got.Ended, got.Said, got.Cut})
+	assert.Equal(t, []any{agent.Ended, base + 2.0, "Done.", agent.Cut("")}, []any{got.State, got.Ended, got.Said, got.Cut})
 }
 
 func TestTurn_BuiltInCommandStartsNone(t *testing.T) {
 	got := turnFrom(t, false, nil, userAt(0, "do it"), endedAt(1), userAt(2, "<command-name>/model</command-name>"))
-	assert.Equal(t, []any{Ended, "do it"}, []any{got.State, got.LastTyped().Text})
+	assert.Equal(t, []any{agent.Ended, "do it"}, []any{got.State, got.LastTyped().Text})
 }
 
 func TestTurn_CallThatOnlyStartedIsOpen(t *testing.T) {
@@ -85,9 +87,9 @@ func TestTurn_OpenQuestions(t *testing.T) {
 	rows := []fields{userAt(0, "go"), claudeAt(1, textBlock("checking history"), callBlock("b", "Bash", fields{"command": "git log"})), resultAt(2, "b", false),
 		saidAt(3, "the branch is behind."), claudeAt(4, textBlock("two ways to fix it."), ask)}
 	got := turnFrom(t, false, nil, rows...)
-	assert.Equal(t, &Ask{ID: "q", Context: "the branch is behind.\n\ntwo ways to fix it.", Questions: []Question{
-		{Text: "Rebase?", Header: "Git", Options: []Option{{Label: "Yes", About: "rewrites history"}, {Label: "No"}}},
-		{Text: "Which?", Header: "Pick", Multi: true, Options: []Option{}}}}, got.Ask)
+	assert.Equal(t, &agent.Ask{ID: "q", Context: "the branch is behind.\n\ntwo ways to fix it.", Questions: []agent.Question{
+		{Text: "Rebase?", Header: "Git", Options: []agent.Option{{Label: "Yes", About: "rewrites history"}, {Label: "No"}}},
+		{Text: "Which?", Header: "Pick", Multi: true, Options: []agent.Option{}}}}, got.Ask)
 	assert.Empty(t, got.Calls)
 
 	got = turnFrom(t, false, nil, append(slices.Clip(rows), resultAt(5, "q", false))...)
@@ -121,7 +123,7 @@ func TestTurn_QuestionAHookReported(t *testing.T) {
 				assert.Nil(t, got.Ask)
 				return
 			}
-			assert.Equal(t, &Ask{ID: "q", Context: "It is fixed.", Questions: []Question{{Text: "Merge it?", Options: []Option{{Label: "Yes"}}}}}, got.Ask)
+			assert.Equal(t, &agent.Ask{ID: "q", Context: "It is fixed.", Questions: []agent.Question{{Text: "Merge it?", Options: []agent.Option{{Label: "Yes"}}}}}, got.Ask)
 		})
 	}
 }
@@ -145,29 +147,29 @@ func TestTurn_QuestionClosedWithoutAnAnswer(t *testing.T) {
 				assert.Empty(t, got.Unanswered)
 				return
 			}
-			assert.Equal(t, []Question{{Text: "Merge?", Options: []Option{{Label: "Yes"}}}}, got.Unanswered)
-			assert.Equal(t, []any{Stopped, Interrupted, base + 4.0}, []any{got.State, got.Cut, got.Ended})
+			assert.Equal(t, []agent.Question{{Text: "Merge?", Options: []agent.Option{{Label: "Yes"}}}}, got.Unanswered)
+			assert.Equal(t, []any{agent.Stopped, agent.Interrupted, base + 4.0}, []any{got.State, got.Cut, got.Ended})
 		})
 	}
 }
 
 func TestTurn_NewOneDropsWhatTheLastOneSaid(t *testing.T) {
 	got := turnFrom(t, false, nil, userAt(0, "one"), saidAt(1, "One is done"), endedAt(2), userAt(3, "two"), userAt(4, "[Request interrupted by user]"))
-	assert.Equal(t, []any{Stopped, Interrupted, "two", "", base + 4.0}, []any{got.State, got.Cut, got.LastTyped().Text, got.Said, got.Ended})
+	assert.Equal(t, []any{agent.Stopped, agent.Interrupted, "two", "", base + 4.0}, []any{got.State, got.Cut, got.LastTyped().Text, got.Said, got.Ended})
 }
 
 func TestTurn_CutOffByAnAPIError(t *testing.T) {
 	failed := saidAt(2, "API Error: overloaded\nTry again later")
 	failed["isApiErrorMessage"] = true
 	got := turnFrom(t, false, nil, userAt(0, "go"), saidAt(1, "I look"), failed)
-	assert.Equal(t, []any{Stopped, APIError, base + 2.0, "API Error: overloaded"}, []any{got.State, got.Cut, got.Ended, got.Failure})
+	assert.Equal(t, []any{agent.Stopped, agent.APIError, base + 2.0, "API Error: overloaded"}, []any{got.State, got.Cut, got.Ended, got.Failure})
 	long := saidAt(2, strings.Repeat("ä", 5000))
 	long["isApiErrorMessage"] = true
 	assert.Equal(t, strings.Repeat("ä", failureMax-1)+"…", turnFrom(t, false, nil, userAt(0, "go"), long).Failure)
 	assert.Empty(t, turnFrom(t, false, nil, userAt(0, "go"), failed, saidAt(2, "Done"), endedAt(2)).Failure, "it went on")
 	assert.Empty(t, turnFrom(t, false, nil, userAt(0, "go"), failed, userAt(3, "again")).Failure)
-	assert.Equal(t, Ended, turnFrom(t, false, nil, userAt(0, "go"), failed, endedAt(3)).State)
-	assert.Equal(t, Running, turnFrom(t, false, nil, userAt(0, "go"), failed, userAt(3, "again")).State)
+	assert.Equal(t, agent.Ended, turnFrom(t, false, nil, userAt(0, "go"), failed, endedAt(3)).State)
+	assert.Equal(t, agent.Running, turnFrom(t, false, nil, userAt(0, "go"), failed, userAt(3, "again")).State)
 }
 
 // a retry after /login has no prompt, and its turn kept the mark of the error
@@ -180,18 +182,18 @@ func TestTurn_GoesOnByItselfAfterAnAPIError(t *testing.T) {
 		name  string
 		rows  []fields
 		cut   bool
-		state State
-		cause Cut
+		state agent.State
+		cause agent.Cut
 		ended float64
 		calls []string
 	}{
-		{"at work", []fields{userAt(0, "go"), failed, went}, false, Running, "", 0, []string{"a Bash go test"}},
-		{"at a call without its row yet", []fields{userAt(0, "go"), failed, begun}, false, Running, "", 0, []string{"a Bash go test"}},
-		{"its start is out of sight", []fields{failed, went}, true, Unknown, "", 0, []string{"a Bash go test"}},
-		{"after an end of the failed turn", []fields{userAt(0, "go"), failed, endedAt(1), went}, false, Running, "", 0, []string{"a Bash go test"}},
-		{"after such an end with its start out of sight", []fields{failed, endedAt(1), went}, true, Unknown, "", 0, []string{"a Bash go test"}},
-		{"another error", []fields{userAt(0, "go"), failed, went, resultAt(3, "a", false), again}, false, Stopped, APIError, base + 4, []string{}},
-		{"over", []fields{userAt(0, "go"), failed, went, resultAt(3, "a", false), endedAt(5)}, false, Ended, "", base + 5, []string{}},
+		{"at work", []fields{userAt(0, "go"), failed, went}, false, agent.Running, "", 0, []string{"a Bash go test"}},
+		{"at a call without its row yet", []fields{userAt(0, "go"), failed, begun}, false, agent.Running, "", 0, []string{"a Bash go test"}},
+		{"its start is out of sight", []fields{failed, went}, true, agent.Unknown, "", 0, []string{"a Bash go test"}},
+		{"after an end of the failed turn", []fields{userAt(0, "go"), failed, endedAt(1), went}, false, agent.Running, "", 0, []string{"a Bash go test"}},
+		{"after such an end with its start out of sight", []fields{failed, endedAt(1), went}, true, agent.Unknown, "", 0, []string{"a Bash go test"}},
+		{"another error", []fields{userAt(0, "go"), failed, went, resultAt(3, "a", false), again}, false, agent.Stopped, agent.APIError, base + 4, []string{}},
+		{"over", []fields{userAt(0, "go"), failed, went, resultAt(3, "a", false), endedAt(5)}, false, agent.Ended, "", base + 5, []string{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -210,14 +212,14 @@ func TestTurn_StartedByAReportOfAnAgent(t *testing.T) {
 	report := userAt(2, "the report")
 	report["isMeta"], report["promptSource"] = true, "system"
 	got := turnFrom(t, false, nil, userAt(0, "do it"), endedAt(1), report, claudeAt(3, askBlock("Ship?")))
-	assert.Equal(t, []any{Running, "do it", 0.0}, []any{got.State, got.LastTyped().Text, got.Ended})
+	assert.Equal(t, []any{agent.Running, "do it", 0.0}, []any{got.State, got.LastTyped().Text, got.Ended})
 	assert.Equal(t, []string{"Ship?"}, asks(got))
 }
 
 func TestTurn_TextsAreToldByWhereTheyWereTyped(t *testing.T) {
 	got := turnFrom(t, false, nil, userAt(0, "do it"), attachedAt(1, testLabels.User+" use blue"), attachedAt(2, testLabels.Forward+"> shorter"),
 		userAt(3, wokenBy("← done")), queuedAt(4, "human", "and green"))
-	assert.Equal(t, []Text{{Text: "do it", At: base}, {Text: "use blue", At: base + 1, Page: true}, {Text: "and green", At: base + 4}}, got.Typed)
+	assert.Equal(t, []agent.Text{{Text: "do it", At: base}, {Text: "use blue", At: base + 1, Page: true}, {Text: "and green", At: base + 4}}, got.Typed)
 }
 
 func TestTurn_Noticed(t *testing.T) {
@@ -228,7 +230,7 @@ func TestTurn_Noticed(t *testing.T) {
 	}{"only a note": {note, true}, "with other mail": {note + "\n\n← done", true}, "no note": {"← done", false}} {
 		t.Run(name, func(t *testing.T) {
 			got := turnFrom(t, false, nil, userAt(0, "go"), endedAt(1), userAt(2, wokenBy(tt.mail)))
-			assert.Equal(t, []any{Running, tt.want}, []any{got.State, got.Noticed})
+			assert.Equal(t, []any{agent.Running, tt.want}, []any{got.State, got.Noticed})
 			assert.False(t, turnFrom(t, false, nil, userAt(0, wokenBy(tt.mail)), endedAt(1), userAt(2, "go")).Noticed)
 		})
 	}
@@ -240,16 +242,16 @@ func TestTurn_WithoutItsStart(t *testing.T) {
 		name  string
 		rows  []fields
 		cut   bool
-		state State
+		state agent.State
 		calls []string
 		asks  []string
 	}{
-		{"words", []fields{saidAt(1, "busy")}, true, Unknown, []string{}, []string{}},
-		{"words of a whole log", []fields{saidAt(1, "busy")}, false, None, []string{}, []string{}},
-		{"a question", []fields{claudeAt(1, askBlock("Ship?"))}, true, Unknown, []string{}, []string{"Ship?"}},
-		{"a call", []fields{bash}, true, Unknown, []string{"b Bash make x"}, []string{}},
-		{"cut off", []fields{bash, interrupt}, true, Stopped, []string{}, []string{}},
-		{"ended", []fields{bash, endedAt(2)}, true, Ended, []string{}, []string{}},
+		{"words", []fields{saidAt(1, "busy")}, true, agent.Unknown, []string{}, []string{}},
+		{"words of a whole log", []fields{saidAt(1, "busy")}, false, agent.None, []string{}, []string{}},
+		{"a question", []fields{claudeAt(1, askBlock("Ship?"))}, true, agent.Unknown, []string{}, []string{"Ship?"}},
+		{"a call", []fields{bash}, true, agent.Unknown, []string{"b Bash make x"}, []string{}},
+		{"cut off", []fields{bash, interrupt}, true, agent.Stopped, []string{}, []string{}},
+		{"ended", []fields{bash, endedAt(2)}, true, agent.Ended, []string{}, []string{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

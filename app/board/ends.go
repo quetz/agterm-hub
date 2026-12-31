@@ -9,9 +9,9 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 	"github.com/umputun/agterm-hub/app/words"
 )
 
@@ -37,8 +37,8 @@ func (w *Window) starting(ctx context.Context, t store.Task, l *look) (startStat
 	if !w.claude(s) {
 		return w.noClaude(ctx, t, s != nil, again, added)
 	}
-	conversation := stem(w.Hooks.Log(s.PaneID(left)))
-	if w.Hooks.Log(s.PaneID(left)) == "" {
+	conversation := w.Hooks.Conversation(s.PaneID(left))
+	if conversation == "" {
 		conversation = ""
 	}
 	other := again && conversation != "" && conversation != reopen.Conversation
@@ -119,7 +119,7 @@ func (w *Window) notReopened(ctx context.Context, t store.Task) error {
 
 // answerDue tells whether the session's review closed after its turn ended, so that the answer is about to wake it. It
 // shows idle until then.
-func (w *Window) answerDue(session string, turn transcript.Turn) bool {
+func (w *Window) answerDue(session string, turn agent.Turn) bool {
 	gone := w.reviewClosed[session]
 	return !math.IsInf(gone, 1) && turn.Ended < gone && w.now() < gone+startSeconds
 }
@@ -138,7 +138,7 @@ func (w *Window) lastWork(ctx context.Context, t store.Task) (users, all float64
 }
 
 // onlyAnswers tells whether a turn began with a question of the supervisor.
-func (w *Window) onlyAnswers(ctx context.Context, t store.Task, turn transcript.Turn, delivered float64) (bool, error) {
+func (w *Window) onlyAnswers(ctx context.Context, t store.Task, turn agent.Turn, delivered float64) (bool, error) {
 	asks, err := w.Store.AsksDelivered(ctx, store.Address{Session: t.Session, Pane: t.Pane, Conversation: t.Conversation})
 	if err != nil {
 		return false, fmt.Errorf("read what the session of task %d was asked: %w", t.ID, err)
@@ -148,7 +148,7 @@ func (w *Window) onlyAnswers(ctx context.Context, t store.Task, turn transcript.
 
 // unreported tells whether the task's turn ended without a word that it needs the user or is finished, and nobody was told
 // yet. What the supervisor was told, or said, while something still ran counts only as long as something runs.
-func (w *Window) unreported(ctx context.Context, t store.Task, turn transcript.Turn, lines []store.Entry, works bool) (bool, error) {
+func (w *Window) unreported(ctx context.Context, t store.Task, turn agent.Turn, lines []store.Entry, works bool) (bool, error) {
 	told := lastOf(lines, func(e store.Entry) bool {
 		return (e.Kind == store.KindTurn || e.Kind == store.KindContinued || e.Author == store.AuthorClaude) && (works || e.Reason != store.ReasonRuns)
 	})
@@ -214,9 +214,9 @@ func (w *Window) kept(ctx context.Context, t store.Task, l *look) (why string, o
 	at, ok := w.live(t, l)
 	if !ok {
 		// nobody has said yet which conversation is in it
-		return keptOpen, w.claude(s) && w.Hooks.Log(s.PaneID(left)) == ""
+		return keptOpen, w.claude(s) && w.Hooks.Conversation(s.PaneID(left)) == ""
 	}
-	turn, err := w.turn(at.log, true)
+	turn, err := w.turn(at.conversation, true)
 	if err != nil {
 		w.leaveOpen(t.ID, keptUnread, err)
 		return keptUnread, true
@@ -225,7 +225,7 @@ func (w *Window) kept(ctx context.Context, t store.Task, l *look) (why string, o
 	if max(turn.LastTyped().At, turn.Since) > t.Reported {
 		w.his[filing{t.ID, t.Result}] = true
 	}
-	if w.his[filing{t.ID, t.Result}] || turn.State == transcript.Stopped {
+	if w.his[filing{t.ID, t.Result}] || turn.State == agent.Stopped {
 		return "", false
 	}
 	if why := w.inUse(t, s, turn, l); why != "" {
@@ -243,7 +243,7 @@ func (w *Window) kept(ctx context.Context, t store.Task, l *look) (why string, o
 }
 
 // inUse is what the session of a finished task still shows or does.
-func (w *Window) inUse(t store.Task, s *agterm.Session, turn transcript.Turn, l *look) string {
+func (w *Window) inUse(t store.Task, s *agterm.Session, turn agent.Turn, l *look) string {
 	now := w.now()
 	since(w.reviewGone, s.ID, len(s.Reviews) > 0, now)
 	gone := w.reviewGone[s.ID]
@@ -260,7 +260,7 @@ func (w *Window) inUse(t store.Task, s *agterm.Session, turn transcript.Turn, l 
 	case turn.Ended < gone && now < gone+startSeconds:
 		return keptWork
 	// the report comes before the end of the turn it was made in
-	case runs(s) || s.Status == statusBlocked || turn.State != transcript.Ended || turn.Ended < t.Reported:
+	case runs(s) || s.Status == statusBlocked || turn.State != agent.Ended || turn.Ended < t.Reported:
 		return keptWork
 	}
 	return ""
@@ -435,6 +435,6 @@ func (w *Window) alive(t store.Task, lines []store.Entry, l *look) bool {
 	if t.ID == 0 || t.Archived > 0 || w.stops(t, l, nil) != stopsClose {
 		return false
 	}
-	turn, err := w.turn(w.Hooks.Log(t.Pane), false)
-	return err == nil && turn.State != transcript.Stopped && store.Handed(lines).State != store.StateFailed
+	turn, err := w.turn(w.Hooks.Conversation(t.Pane), false)
+	return err == nil && turn.State != agent.Stopped && store.Handed(lines).State != store.StateFailed
 }

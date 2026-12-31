@@ -67,14 +67,14 @@ const (
 
 // Turn is what a transcript says of the current or last turn.
 type Turn struct {
-	Log       string // the transcript it is from
-	State     TurnState
-	Ended     float64
-	AskID     string // the call of the open question dialog, "" for none
-	Questions []Question
-	Context   string                 // what was said before that question
-	Calls     []Call                 // the other calls with no result yet
-	Answered  func(call string) bool // whether a call has its result
+	Conversation string // the transcript it is from
+	State        TurnState
+	Ended        float64
+	AskID        string // the call of the open question dialog, "" for none
+	Questions    []Question
+	Context      string                 // what was said before that question
+	Calls        []Call                 // the other calls with no result yet
+	Answered     func(call string) bool // whether a call has its result
 }
 
 // Call is a call of a tool. Command is that of a Bash one.
@@ -108,7 +108,7 @@ type Look struct {
 	Agent Agent // "" for a pane with none
 	// Log is the transcript the left pane has to run, "" for a Claude before its first turn. For the right one it only
 	// tells one conversation from the next.
-	Log string
+	Conversation string
 	// Folder is where the session is: before its first turn a Claude can only be asked whether to trust that.
 	Folder string
 	// Covered is whether a program, a dialog of agterm or the scratch hides the pane from the user. The page over the

@@ -59,7 +59,9 @@ func TestCenter_CommandOfTheSupervisor(t *testing.T) {
 		r.set.SupervisorCommand, r.set.SupervisorModel, r.set.SupervisorEffort = tt.command, tt.model, tt.effort
 		own, err := r.launchers()
 		require.NoError(t, err)
-		assert.Equal(t, tt.want, r.Center(store.Hub{Launcher: tt.launcher}, "", "").command(own))
+		with, err := r.Center(store.Hub{Launcher: tt.launcher}, "", "").setup(own)
+		require.NoError(t, err)
+		assert.Equal(t, tt.want, with.Command)
 		assert.Equal(t, tt.command != "", own.isClaude("boss"))
 	}
 }
@@ -249,7 +251,7 @@ func TestCenter_SupervisorThatMayBeNewIsNotTakenForTheOldOne(t *testing.T) {
 		{"agterm does not answer", func(r *rig, _ *Center) { r.app.Fail(agtermtest.Fault{Cmd: "session.restart", Drop: true}) }, "start the supervisor"},
 		{"it does not get ready", func(r *rig, _ *Center) {
 			r.app.Fail(agtermtest.Fault{Cmd: "session.text", Refuse: "busy"})
-		}, "read the screen of the supervisor: busy"},
+		}, "look whether the supervisor is ready: read the screen of the session: busy"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			r := newRig(t)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -61,14 +62,14 @@ type agents struct {
 func (s *Sessions) agents(ctx context.Context, own launchers, parent agterm.Session, o Opening) agents {
 	if o.How != nil {
 		// its log is with its account, so it cannot move to one with more room
-		res := agents{left: own.moded(o.How.Launcher) + " --resume " + quoted(o.How.Conversation), right: o.How.Peer, cwd: o.How.Cwd}
+		res := agents{left: s.p.Agent.Command(agent.Launch{Account: o.How.Launcher, Conversation: o.How.Conversation}), right: o.How.Peer, cwd: o.How.Cwd}
 		if !isDir(res.cwd) {
 			// a worktree can be gone by then, and Claude finds the conversation from any folder
 			res.cwd = o.Project
 		}
 		return res
 	}
-	res := agents{left: own.moded(s.withRoom(ctx, own, own.fresh(parent)).Line), cwd: o.Project}
+	res := agents{left: s.p.Agent.Command(agent.Launch{Account: s.withRoom(ctx, own, own.fresh(parent)).Line}), cwd: o.Project}
 	if s.p.Settings().PeerAgent {
 		res.right = own.peer(parent)
 	}

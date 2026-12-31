@@ -214,13 +214,13 @@ func (w *Window) other(s *agterm.Session) (store.Task, bool) {
 		return store.Task{}, false
 	}
 	pane := s.PaneID(left)
-	log := w.Hooks.Log(pane)
-	if log == "" {
+	conversation := w.Hooks.Conversation(pane)
+	if conversation == "" {
 		return store.Task{}, false
 	}
-	res := store.Task{Window: w.id, Session: s.ID, Pane: pane, Conversation: stem(log), Project: projectOf(s.Cwd), Title: s.Context}
-	// a log that cannot be read leaves out what stands in it
-	turn, err := w.turn(log, res.Title == "")
+	res := store.Task{Window: w.id, Session: s.ID, Pane: pane, Conversation: conversation, Project: projectOf(s.Cwd), Title: s.Context}
+	// a conversation that cannot be read leaves out what stands in it
+	turn, err := w.turn(conversation, res.Title == "")
 	if err == nil {
 		res.Reply = turn.Reply
 		first, _, _ := strings.Cut(strings.TrimSpace(turn.LastTyped().Text), "\n")

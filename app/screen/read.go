@@ -33,7 +33,7 @@ type offer struct {
 // A question or a Bash command of the task's own Claude is a form, everything else is its screen with its keys.
 func (d *Driver) Read(ctx context.Context, look Look) (Prompt, error) {
 	var form Prompt
-	if look.Pane.Slot == Left && look.Log != "" {
+	if look.Pane.Slot == Left && look.Conversation != "" {
 		var err error
 		if form, err = d.form(ctx, look); err != nil {
 			return Prompt{}, err
@@ -168,7 +168,7 @@ func (d *Driver) offered(ctx context.Context, look Look) *offer {
 		res.name(turn, drawn)
 	}
 	res.About = turn.callOn(look.Agent, res.Ask)
-	parts := []any{"keys", look.Task, look.Pane, look.Log, res.Screen, blocks, d.presses(look.Pane)}
+	parts := []any{"keys", look.Task, look.Pane, look.Conversation, res.Screen, blocks, d.presses(look.Pane)}
 	if !whole {
 		// one that is whole on the screen is the same whatever else runs, and of another only the calls tell it from the next
 		parts = append(parts, res.ask, res.calls)
@@ -189,7 +189,7 @@ func (l Look) offer(screen view, choices []choice) *offer {
 	res.Kind, res.Screen, res.Agent = "keys", string(screen), l.Agent
 	res.Card, res.Cut = l.Agent.card(screen, choices), l.Agent.claude() && screen.cut()
 	// Esc on what a Claude asks before its first turn ends it, and the agent beside it reads nothing from the box
-	res.Stays = l.Pane.Slot != Left || l.Log == ""
+	res.Stays = l.Pane.Slot != Left || l.Conversation == ""
 	res.Options = make([]string, 0, len(choices))
 	for _, c := range choices {
 		res.Options = append(res.Options, c.label)
@@ -218,9 +218,9 @@ func (d *Driver) turnBehind(ctx context.Context, look Look, drawn view) (Turn, b
 		}
 		return turn, true
 	}
-	if look.Log != "" {
+	if look.Conversation != "" {
 		turn, err := d.turns.Turn(ctx, look.Pane)
-		return turn, err == nil && turn.Log == look.Log
+		return turn, err == nil && turn.Conversation == look.Conversation
 	}
 	folder, err := filepath.EvalSymlinks(look.Folder)
 	if err != nil || look.Folder == "" || !strings.Contains(string(drawn), trusts) {

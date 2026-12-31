@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 const (
@@ -42,15 +42,15 @@ func (w *Window) promptOf(ctx context.Context, t store.Task, l *look, slot strin
 	if s == nil || slot == "" {
 		return screen.Prompt{}, screen.Look{}, nil
 	}
-	path := w.Hooks.Log(s.PaneID(slot))
-	if slot == left && t.Conversation != "" && stem(path) != t.Conversation {
+	conversation := w.Hooks.Conversation(s.PaneID(slot))
+	if slot == left && t.Conversation != "" && conversation != t.Conversation {
 		return screen.Prompt{}, screen.Look{}, nil
 	}
 	if t.Conversation == "" {
-		path = ""
+		conversation = ""
 	}
-	at := w.lookAt(t, s, slot, path)
-	at.Commands = w.Hooks.Commands(stem(path))
+	at := w.lookAt(t, s, slot, conversation)
+	at.Commands = w.Hooks.Commands(conversation)
 	res, err := w.readPrompt(ctx, at)
 	if err != nil {
 		return screen.Prompt{}, at, fmt.Errorf("read what it asks: %w", err)
@@ -112,7 +112,7 @@ func (w *Window) answerDialog(ctx context.Context, req Answer) (screen.Result, e
 	if !ok {
 		return "", errEnded
 	}
-	at := w.lookAt(t, s.Session, left, s.log)
+	at := w.lookAt(t, s.Session, left, s.conversation)
 	at.Commands = w.Hooks.Commands(t.Conversation)
 	// typing an answer and seeing it taken lasts seconds, and holds up no round
 	if req.Choice != nil {
@@ -209,7 +209,7 @@ func (w *Window) closePrompt(ctx context.Context, req Close) error {
 			// a prompt that Esc only refuses lets the turn go on, and nothing is left to answer
 			return nil
 		}
-		turn, err := w.turn(at.Log, false)
+		turn, err := w.turn(at.Conversation, false)
 		if err != nil {
 			return err
 		}
@@ -221,7 +221,7 @@ func (w *Window) closePrompt(ctx context.Context, req Close) error {
 }
 
 // closedPrompt is what a closed prompt asked. What a screen says can be a stranger's words, which are no markdown.
-func closedPrompt(turn transcript.Turn, line string) string {
+func closedPrompt(turn agent.Turn, line string) string {
 	if len(turn.Unanswered) > 0 {
 		return closedText(turn.Unanswered)
 	}

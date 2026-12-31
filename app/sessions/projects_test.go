@@ -63,15 +63,15 @@ func TestSessions_WorkFolderIsTheProjectOrOneOfItsWorktrees(t *testing.T) {
 		{"outside of a project without git", "/etc", plain, plain, plain},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			path := ""
+			conversation := ""
 			if tt.claude != "" {
-				path = filepath.Join(t.TempDir(), "a.jsonl")
-				file(t, path, `{"cwd":"`+tt.claude+`"}`+"\n")
+				conversation = "abab-1"
+				file(t, filepath.Join(r.p.Home, ".claude", "projects", "app", "abab-1.jsonl"), `{"cwd":"`+tt.claude+`"}`+"\n")
 			}
-			assert.Equal(t, tt.want, r.WorkFolder(agterm.Session{Cwd: tt.pane}, path, store.Task{Project: tt.project}))
+			assert.Equal(t, tt.want, r.WorkFolder(agterm.Session{Cwd: tt.pane}, store.Task{Project: tt.project, Conversation: conversation}))
 		})
 	}
-	assert.Equal(t, tree, r.WorkFolder(agterm.Session{Cwd: tree}, filepath.Join(app, "no.jsonl"), store.Task{Project: app}), "a log that is gone")
+	assert.Equal(t, tree, r.WorkFolder(agterm.Session{Cwd: tree}, store.Task{Project: app, Conversation: "gone"}), "a conversation that is gone")
 }
 
 func TestProjectsOf(t *testing.T) {

@@ -96,7 +96,7 @@ func TestDriver_ReadGivesTheFormOfAPermission(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, got.Error, "it is not a single shell command")
 
-		f.turn.Log = "/home/user/another.jsonl"
+		f.turn.Conversation = "/home/user/another.jsonl"
 		got, err = f.Read(t.Context(), look)
 		require.NoError(t, err)
 		assert.Equal(t, screen.Prompt{}, got)
@@ -140,7 +140,7 @@ func TestDriver_KeysOnlyOfAPromptThatCanBeAnswered(t *testing.T) {
 	for name, change := range map[string]func(f *fake, look *screen.Look){
 		"no agent":             func(_ *fake, look *screen.Look) { look.Agent = "" },
 		"covered":              func(_ *fake, look *screen.Look) { look.Covered = true },
-		"another conversation": func(f *fake, _ *screen.Look) { f.turn.Log = "/home/user/another.jsonl" },
+		"another conversation": func(f *fake, _ *screen.Look) { f.turn.Conversation = "/home/user/another.jsonl" },
 		"no log":               func(f *fake, _ *screen.Look) { f.turnErr = errAway },
 		"a text field":         func(f *fake, _ *screen.Look) { f.carets[f.at] = 11 },
 		"not readable":         func(f *fake, _ *screen.Look) { f.textErr = errAway },
@@ -175,7 +175,7 @@ func TestDriver_KeysKeepTheWordsOfAQuestion(t *testing.T) {
 	inBubble(t, "from the other pane", func(t *testing.T, f *fake) {
 		look := otherLook(screen.Claude)
 		f.asks("q", size)
-		f.turn.Context, f.turn.Log = "One thing is open.", look.Log
+		f.turn.Context, f.turn.Conversation = "One thing is open.", look.Conversation
 		f.shows(screens.Get("size"), 2)
 		got := f.keys(t, look)
 		assert.Equal(t, []string{"Claude", size.Text, "", "One thing is open.", ""}, asked(got))
@@ -213,7 +213,7 @@ func TestDriver_KeysBeforeTheFirstTurnAreAboutTheFolder(t *testing.T) {
 		require.NoError(t, os.Symlink(dir, link))
 		f.shows(swap(t, screens.Get("trust"), "/home/user/new", dir), 1)
 		look := claudeLook()
-		look.Log = ""
+		look.Conversation = ""
 		for folder, want := range map[string]bool{dir: true, link: true, filepath.Dir(dir): false, "": false, dir + "/gone": false} {
 			look.Folder = folder
 			assert.Equal(t, want, f.Keys(t.Context(), look) != nil, folder)
@@ -285,7 +285,7 @@ func TestDriver_KeyIsOfOnePrompt(t *testing.T) {
 		key := f.keys(t, look).Key
 		f.runs("next")
 		assert.Equal(t, key, f.keys(t, look).Key)
-		look.Log = "/home/user/c.jsonl"
+		look.Conversation = "/home/user/c.jsonl"
 		assert.NotEqual(t, key, f.keys(t, look).Key)
 	})
 }

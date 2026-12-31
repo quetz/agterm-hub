@@ -7,8 +7,8 @@ import (
 	"math"
 	"slices"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 // openAsks finds the questions of the supervisor that a session still owes an answer.
@@ -107,7 +107,7 @@ func (w *Window) cutOff(ctx context.Context, m store.Message) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("read when a text was typed: %w", err)
 	}
-	turn, err := w.turn(w.Hooks.Log(m.Pane), false)
+	turn, err := w.turn(w.Hooks.Conversation(m.Pane), false)
 	if err != nil {
 		return false, err
 	}
@@ -293,11 +293,11 @@ func (w *Window) leftUnanswered(ctx context.Context, ask store.Entry, l *look) (
 		return nil, nil //nolint:nilnil // nothing to say about it yet
 	}
 	came := *mail[0].Delivered
-	turn, err := w.turn(s.log, false)
+	turn, err := w.turn(s.conversation, false)
 	if err != nil || !workEnded(turn) || turn.Ended < came {
 		return nil, err
 	}
-	if turn.State == transcript.Stopped {
+	if turn.State == agent.Stopped {
 		return nil, w.answerFor(ctx, ask, "(its turn was cut off before it answered)")
 	}
 	res := &unanswered{ask: ask, since: came}

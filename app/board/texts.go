@@ -368,7 +368,7 @@ func (w *Window) wentOn(t store.Task) (bool, error) {
 	if t.Result == 0 {
 		return false, nil
 	}
-	turn, err := w.turn(w.Hooks.Log(t.Pane), true)
+	turn, err := w.turn(w.Hooks.Conversation(t.Pane), true)
 	if err != nil {
 		return false, err
 	}

@@ -3,7 +3,6 @@ package board
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -11,11 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 // aGives has the user give a task to a new session, which has not read it yet.
@@ -161,7 +160,7 @@ func TestWindow_ATurnThatAnswersTheSupervisorIsNotTheTasks(t *testing.T) {
 			}
 			b.works(task)
 			if tt.typed {
-				b.aTurn(task).Typed = []transcript.Text{{Text: "and?", At: b.now()}}
+				b.aTurn(task).Typed = []agent.Text{{Text: "and?", At: b.now()}}
 			}
 			time.Sleep(10 * time.Second)
 			b.ends(task, "Half way.")
@@ -276,10 +275,10 @@ func TestWindow_ASessionStaysOpenWhileSomethingInItIsLeft(t *testing.T) {
 		stays("agterm forgets a snooze with the session", keptSnoozed)
 		b.aSession(task, func(s *agtermtest.Session) { s.SnoozedUntil = 0 })
 
-		log := b.logs[task.Pane]
-		b.logs[task.Pane] = ""
+		log := b.talks[task.Pane]
+		b.talks[task.Pane] = ""
 		stays("its conversation cannot be read", keptOpen)
-		b.logs[task.Pane] = log
+		b.talks[task.Pane] = log
 
 		b.dialogs.TypingFunc = func(_ context.Context, p screen.Pane, _ screen.Agent) (bool, error) {
 			return p.Session == task.Session, nil
@@ -322,11 +321,11 @@ func TestWindow_OnlyASessionTheHubOpenedForTheTaskIsClosed(t *testing.T) {
 			},
 			"the user went on there": func(t store.Task) {
 				time.Sleep(time.Second)
-				b.aTurn(t).Typed = []transcript.Text{{Text: "one more thing", At: b.now()}}
+				b.aTurn(t).Typed = []agent.Text{{Text: "one more thing", At: b.now()}}
 			},
 			"what was read does not reach back": func(t store.Task) { b.aTurn(t).Since = b.now() + 1 },
 			"cut off after the result": func(t store.Task) {
-				b.aTurn(t).State, b.aTurn(t).Cut = transcript.Stopped, transcript.Interrupted
+				b.aTurn(t).State, b.aTurn(t).Cut = agent.Stopped, agent.Interrupted
 			},
 			"not opened by the hub": func(t store.Task) {
 				no := false
@@ -348,7 +347,7 @@ func TestWindow_ASessionTheUserWentOnWithStaysTheirs(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
 		b.aFinishes(task, store.Report{Text: "fixed"})
-		b.aTurn(task).Typed = []transcript.Text{{Text: "one more thing", At: b.now() + 1}}
+		b.aTurn(task).Typed = []agent.Text{{Text: "one more thing", At: b.now() + 1}}
 		b.round()
 		b.aTurn(task).Typed = nil
 		b.aTurn(task).Ended = b.now() + 5
@@ -370,11 +369,11 @@ func TestWindow_ACompanionThatCannotBeReadStaysOpenAndStopsNothingElse(t *testin
 				var broken atomic.Bool
 				broken.Store(true)
 				if state == rowUnknown {
-					b.aReads(func(path string, look transcript.Look) (transcript.Turn, error) {
-						if broken.Load() && path == b.log(bad.Pane) {
-							return transcript.Turn{}, errors.New("no log")
+					b.aReads(func(conversation string, typed bool) (agent.Turn, error) {
+						if broken.Load() && conversation == b.talk(bad.Pane) {
+							return agent.Turn{}, errors.New("no log")
 						}
-						return b.turnOf(path, look)
+						return b.turnOf(conversation, typed)
 					})
 				} else {
 					b.dialogs.TypingFunc = func(_ context.Context, p screen.Pane, _ screen.Agent) (bool, error) {
@@ -519,7 +518,7 @@ func TestWindow_CompanionsAreToldOfEachOther(t *testing.T) {
 		b.aAdded("PR #7", false)
 		cut := b.task("fix the parser")
 		b.takes(first)
-		b.aTurn(cut).State, b.aTurn(cut).Cut = transcript.Stopped, transcript.Interrupted
+		b.aTurn(cut).State, b.aTurn(cut).Cut = agent.Stopped, agent.Interrupted
 		b.aRests(cut)
 
 		unread := b.aGives("fix the printer")
@@ -547,7 +546,7 @@ func TestWindow_HowATaskAtWorkCanEnd(t *testing.T) {
 		assert.Equal(t, stopsRemove, b.aRow(task).Stops)
 		unread := b.aGives("fix the parser")
 		assert.Empty(t, b.aRow(unread).Stops, "its session has not taken its words")
-		b.logs[task.Pane] = filepath.Join(b.dir, "another.jsonl")
+		b.talks[task.Pane] = "another"
 		assert.Empty(t, b.aRow(task).Stops)
 	})
 }
@@ -563,7 +562,7 @@ func TestWindow_OnlyATaskWhoseOwnSessionIsSnoozedIs(t *testing.T) {
 		b.aSession(task, func(s *agtermtest.Session) { s.SnoozeShowing = true })
 		assert.Zero(t, b.aRow(task).Snoozed, "agterm shows it in the sidebar while it is blocked")
 		b.aSession(task, func(s *agtermtest.Session) { s.SnoozeShowing = false })
-		b.logs[task.Pane] = filepath.Join(b.dir, "another.jsonl")
+		b.talks[task.Pane] = "another"
 		assert.Zero(t, b.aRow(task).Snoozed)
 	})
 }

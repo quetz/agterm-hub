@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/umputun/agterm-hub/app/agent"
 )
 
 // kinds of rows and blocks, as Claude Code names them
@@ -118,8 +120,8 @@ func (in *input) UnmarshalJSON(data []byte) error {
 }
 
 // call is the input as a call has it, with long texts cut but for a command, which is shown and searched whole.
-func (in input) call(id, name string) *Call {
-	res := &Call{ID: id, Name: name, Input: map[string]any{}}
+func (in input) call(id, name string) *agent.Call {
+	res := &agent.Call{ID: id, Name: name, Input: map[string]any{}}
 	if len(in) == 0 {
 		return res
 	}

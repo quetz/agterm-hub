@@ -42,7 +42,7 @@ func TestRun_DoesNothingButForTheClaudeOfASession(t *testing.T) {
 		assert.Zero(t, code, tt.name)
 		assert.Empty(t, text, tt.name)
 	}
-	assert.Empty(t, e.Log("P1"))
+	assert.Empty(t, e.Log(e.Conversation("P1")))
 	code, text := run(whole)
 	assert.Zero(t, code)
 	assert.Contains(t, text, "agterm-hub: one")

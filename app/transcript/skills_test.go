@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/umputun/agterm-hub/app/agent"
 )
 
 func listing(initial bool, content string, names ...string) fields {
@@ -22,7 +24,7 @@ func TestSkills_AreThoseOfTheListings(t *testing.T) {
 		listing(false, "- app: Shows the app", "app"))+`{"attachment":{"type":"skill_listing","na`)
 	got, err := Skills(path)
 	require.NoError(t, err)
-	assert.Equal(t, []Skill{{"app", "Shows the app"}, {"review", "Reviews a branch: all of it"}, {"tools:run", "Runs"}}, got)
+	assert.Equal(t, []agent.Skill{{"app", "Shows the app"}, {"review", "Reviews a branch: all of it"}, {"tools:run", "Runs"}}, got)
 }
 
 func TestSkills_ListedByNameAloneIsDescribedByItsFile(t *testing.T) {
@@ -46,7 +48,7 @@ func TestSkills_ListedByNameAloneIsDescribedByItsFile(t *testing.T) {
 func TestSkills_NoLogHasNone(t *testing.T) {
 	got, err := Skills(filepath.Join(t.TempDir(), "none.jsonl"))
 	require.NoError(t, err)
-	assert.Equal(t, []Skill{}, got)
+	assert.Equal(t, []agent.Skill{}, got)
 	_, err = Skills(t.TempDir())
 	assert.Error(t, err)
 }
@@ -65,9 +67,9 @@ func TestSkillsBefore(t *testing.T) {
 	require.NoError(t, os.Symlink(filepath.Join(dir, "deleted"), filepath.Join(dir, "gone.jsonl")))
 	got, err := SkillsBefore(filepath.Join(dir, "own.jsonl"))
 	require.NoError(t, err)
-	assert.Equal(t, []Skill{{"older", "x"}}, got)
+	assert.Equal(t, []agent.Skill{{"older", "x"}}, got)
 
 	got, err = SkillsBefore(filepath.Join(dir, "none", "own.jsonl"))
 	require.NoError(t, err)
-	assert.Equal(t, []Skill{}, got)
+	assert.Equal(t, []agent.Skill{}, got)
 }

@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 func (e *env) busy() float64 {
@@ -77,32 +77,32 @@ func TestBroker_AClearedConversationIsLeftAtOnce(t *testing.T) {
 	now := store.Now()
 	e.tell(event(Prompt, now-10, nil))
 	e.tell(event(SessionStart, now, fields{"source": "clear", "session_id": "C2"}))
-	assert.Equal(t, "/logs/C2.jsonl", e.Log("P1"))
+	assert.Equal(t, "/logs/C2.jsonl", e.Log(e.Conversation("P1")))
 	e.tell(event(Stop, now-5, nil))
-	assert.Equal(t, "/logs/C2.jsonl", e.Log("P1"), "that event is older")
+	assert.Equal(t, "/logs/C2.jsonl", e.Log(e.Conversation("P1")), "that event is older")
 	e.tell(event(ToolDone, now+1, fields{"agent_id": "a1"}))
-	assert.Equal(t, "/logs/C2.jsonl", e.Log("P1"), "a subagent outlives its conversation")
+	assert.Equal(t, "/logs/C2.jsonl", e.Log(e.Conversation("P1")), "a subagent outlives its conversation")
 	e.tell(event(Prompt, now+2, fields{"session_id": "C2", "transcript_path": "/logs/worktree/C2.jsonl"}))
-	assert.Equal(t, "/logs/worktree/C2.jsonl", e.Log("P1"))
-	assert.Empty(t, e.Log("P9"))
+	assert.Equal(t, "/logs/worktree/C2.jsonl", e.Log(e.Conversation("P1")))
+	assert.Empty(t, e.Log(e.Conversation("P9")))
 }
 
 func TestBroker_Takes(t *testing.T) {
 	now := store.Now()
-	ended := func(at float64) transcript.Turn { return transcript.Turn{State: transcript.Ended, Ended: at} }
+	ended := func(at float64) agent.Turn { return agent.Turn{State: agent.Ended, Ended: at} }
 	tests := []struct {
 		name    string
 		listens bool
 		prompt  float64
-		turn    transcript.Turn
+		turn    agent.Turn
 		want    bool
 	}{
-		{"a turn that runs, without a waiter", false, 0, transcript.Turn{State: transcript.Running}, true},
+		{"a turn that runs, without a waiter", false, 0, agent.Turn{State: agent.Running}, true},
 		{"an idle session that listens", true, 0, ended(now - 60), true},
 		{"an idle session that does not listen", false, 0, ended(now - 60), false},
 		{"a turn that is not in the log yet", false, now - 3, ended(now - 60), true},
 		{"the same one beside a waiter", true, now - 3, ended(now - 60), true},
-		{"a mark of the turn that was cut off", true, now - 20, transcript.Turn{State: transcript.Stopped, Ended: now - 5}, false},
+		{"a mark of the turn that was cut off", true, now - 20, agent.Turn{State: agent.Stopped, Ended: now - 5}, false},
 		{"a turn that never came into the log", true, now - 40, ended(now - 60), false},
 	}
 	for _, tt := range tests {
@@ -120,12 +120,12 @@ func TestBroker_Takes(t *testing.T) {
 	}
 	e := newEnv(t)
 	assert.False(t, e.Takes("P1", ended(1)))
-	assert.True(t, e.Takes("P1", transcript.Turn{State: transcript.Running}))
+	assert.True(t, e.Takes("P1", agent.Turn{State: agent.Running}))
 }
 
 func TestBroker_ATextTypedAfterATurnWasCutOffWakesTheSession(t *testing.T) {
 	now := store.Now()
-	cut := transcript.Turn{State: transcript.Stopped, Ended: now - 5}
+	cut := agent.Turn{State: agent.Stopped, Ended: now - 5}
 	e := newEnv(t)
 	e.tell(event(Prompt, now-20, nil))
 	assert.False(t, e.CutOff("P1", cut, now), "nothing listens")
@@ -133,8 +133,8 @@ func TestBroker_ATextTypedAfterATurnWasCutOffWakesTheSession(t *testing.T) {
 	defer l.Close()
 
 	assert.False(t, e.CutOff("P1", cut, now-6), "it was typed before")
-	assert.False(t, e.CutOff("P1", transcript.Turn{State: transcript.Ended, Ended: now - 5}, now))
-	assert.False(t, e.CutOff("P1", transcript.Turn{State: transcript.Stopped, Ended: now - 30}, now), "the mark is that of a newer turn")
+	assert.False(t, e.CutOff("P1", agent.Turn{State: agent.Ended, Ended: now - 5}, now))
+	assert.False(t, e.CutOff("P1", agent.Turn{State: agent.Stopped, Ended: now - 30}, now), "the mark is that of a newer turn")
 	assert.False(t, e.CutOff("P9", cut, now))
 	e.Deliver("P1", true)
 	e.Deliver("P9", true)
@@ -161,7 +161,7 @@ func TestBroker_AWakeEndsWhatTheTurnThatWasCutOffAsked(t *testing.T) {
 	defer asks.Close()
 	e.held()
 	defer e.waits(now - 21).Close()
-	require.True(t, e.CutOff("P1", transcript.Turn{State: transcript.Stopped, Ended: now - 5}, now))
+	require.True(t, e.CutOff("P1", agent.Turn{State: agent.Stopped, Ended: now - 5}, now))
 	e.Deliver("P1", true)
 	assert.Equal(t, Reply{}, asks.reply())
 	assert.Nil(t, e.Asked("C1"))
@@ -174,7 +174,7 @@ func TestBroker_AWakeLeavesATurnThatBeganMeanwhile(t *testing.T) {
 	e := newEnv(t)
 	e.tell(event(Prompt, now-20, nil))
 	defer e.waits(now - 21).Close()
-	require.True(t, e.CutOff("P1", transcript.Turn{State: transcript.Stopped, Ended: now - 5}, now))
+	require.True(t, e.CutOff("P1", agent.Turn{State: agent.Stopped, Ended: now - 5}, now))
 	e.tell(event(Prompt, now, nil))
 	e.Deliver("P1", true)
 	assert.NotZero(t, e.busy())
@@ -183,7 +183,7 @@ func TestBroker_AWakeLeavesATurnThatBeganMeanwhile(t *testing.T) {
 func TestBroker_Status(t *testing.T) {
 	now := store.Now() - 9
 	bash := func(hook string, more fields) Event { return bash(hook, now, "make", more) }
-	agent := fields{"agent_id": "a1"}
+	subagent := fields{"agent_id": "a1"}
 	tests := []struct {
 		name   string
 		events []Event
@@ -203,13 +203,13 @@ func TestBroker_Status(t *testing.T) {
 		{"asks", []Event{event(Prompt, now, nil), bash(Permission, nil)}, statusBlocked},
 		{"allowed", []Event{bash(Permission, nil), bash(ToolDone, nil)}, statusActive},
 		{"refused", []Event{bash(Permission, nil), bash(ToolFailed, nil)}, statusActive},
-		{"a subagent works beside its question", []Event{bash(Permission, nil), bash(ToolDone, agent)}, statusBlocked},
-		{"a subagent asks", []Event{event(Stop, now, nil), bash(Permission, agent)}, statusBlocked},
-		{"a subagent was allowed", []Event{event(Stop, now, nil), bash(Permission, agent), bash(ToolDone, agent)}, statusActive},
-		{"a subagent that asked is over with the turn", []Event{bash(Permission, agent), event(Stop, now+1, nil)}, statusCompleted},
-		{"a subagent that asked is interrupted", []Event{bash(Permission, agent), event(Interrupt, now+1, nil)}, statusIdle},
-		{"a subagent wakes an idle one", []Event{event(SessionStart, now, nil), bash(ToolDone, agent)}, statusActive},
-		{"a subagent of a finished turn", []Event{event(Stop, now, nil), bash(ToolDone, agent)}, statusCompleted},
+		{"a subagent works beside its question", []Event{bash(Permission, nil), bash(ToolDone, subagent)}, statusBlocked},
+		{"a subagent asks", []Event{event(Stop, now, nil), bash(Permission, subagent)}, statusBlocked},
+		{"a subagent was allowed", []Event{event(Stop, now, nil), bash(Permission, subagent), bash(ToolDone, subagent)}, statusActive},
+		{"a subagent that asked is over with the turn", []Event{bash(Permission, subagent), event(Stop, now+1, nil)}, statusCompleted},
+		{"a subagent that asked is interrupted", []Event{bash(Permission, subagent), event(Interrupt, now+1, nil)}, statusIdle},
+		{"a subagent wakes an idle one", []Event{event(SessionStart, now, nil), bash(ToolDone, subagent)}, statusActive},
+		{"a subagent of a finished turn", []Event{event(Stop, now, nil), bash(ToolDone, subagent)}, statusCompleted},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -242,10 +242,10 @@ func TestBroker_AnotherConversationStartsFromNothing(t *testing.T) {
 func TestBroker_AClockSetBackDoesNotHoldAStatusForGood(t *testing.T) {
 	e := newEnv(t)
 	now := store.Now()
-	agent := fields{"agent_id": "a1"}
+	subagent := fields{"agent_id": "a1"}
 	e.tell(event(Prompt, now+3600, nil))
-	e.tell(bash(Permission, now+3600, "make", agent))
-	e.tell(bash(ToolDone, now+3600, "make", agent))
+	e.tell(bash(Permission, now+3600, "make", subagent))
+	e.tell(bash(ToolDone, now+3600, "make", subagent))
 	e.tell(bash(Permission, now+3600, "make", nil))
 	e.tell(event(Interrupt, now-2, nil))
 	assert.Equal(t, statusIdle, e.Status("S1"))
@@ -284,7 +284,7 @@ func TestBroker_ALateEventDoesNotBringAnOldLogBack(t *testing.T) {
 	now := store.Now()
 	e.tell(event(Prompt, now-5, fields{"transcript_path": "/logs/worktree/C1.jsonl"}))
 	e.tell(event(Stop, now-9, nil))
-	assert.Equal(t, "/logs/worktree/C1.jsonl", e.Log("P1"))
+	assert.Equal(t, "/logs/worktree/C1.jsonl", e.Log(e.Conversation("P1")))
 }
 
 // told is all that a pane says of itself.

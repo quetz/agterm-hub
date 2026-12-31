@@ -126,7 +126,7 @@ func (w *Window) openIt(ctx context.Context, t store.Task) error {
 		}
 		for _, s := range l.sessions {
 			// two of them would write one log
-			if w.claude(s) && stem(w.Hooks.Log(s.PaneID(left))) == how.Conversation {
+			if w.claude(s) && w.Hooks.Conversation(s.PaneID(left)) == how.Conversation {
 				return store.RefusedError(fmt.Sprintf("its conversation is still open in the session %s, close that one first", s.Name))
 			}
 		}
@@ -305,7 +305,7 @@ func (w *Window) end(ctx context.Context, seen Stop, pick string) error {
 	}
 	var how store.Reopen
 	if pick == pickPause {
-		if how, err = w.Sessions.Reopen(*s, w.Hooks.Log(t.Pane), t); err != nil {
+		if how, err = w.Sessions.Reopen(*s, t); err != nil {
 			return err //nolint:wrapcheck // words for the user
 		}
 	}

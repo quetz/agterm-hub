@@ -5,14 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/screen"
 )
-
-// trusts is the answer Claude Code offers before its first start in a folder. No hook runs before that.
-const trusts = "Yes, I trust this folder"
 
 // Typing tells whether the input box of an agent in the session holds a text of the user that he did not send.
 func (s *Sessions) Typing(ctx context.Context, at Place, node agterm.Session) (bool, error) {
@@ -23,11 +20,11 @@ func (s *Sessions) Typing(ctx context.Context, at Place, node agterm.Session) (b
 		if name == "" {
 			continue
 		}
-		agent := screen.Claude
+		kind := screen.Claude
 		if name == agyName || name == agy {
-			agent = screen.Agy
+			kind = screen.Agy
 		}
-		typed, err := box.Typing(ctx, screen.Pane{Window: at.Window, Session: node.ID, Slot: slot, ID: node.PaneID(slot)}, agent)
+		typed, err := box.Typing(ctx, screen.Pane{Window: at.Window, Session: node.ID, Slot: slot, ID: node.PaneID(slot)}, kind)
 		if err != nil {
 			return false, fmt.Errorf("look for a text in the session: %w", err)
 		}
@@ -40,11 +37,11 @@ func (s *Sessions) Typing(ctx context.Context, at Place, node agterm.Session) (b
 
 // Trust tells whether the Claude of a session asks whether to trust its folder.
 func (s *Sessions) Trust(ctx context.Context, at Place, session string) (bool, error) {
-	text, err := s.at(at).Text(ctx, agterm.TextRequest{Window: at.Window, Session: session, Pane: agterm.Left})
+	is, err := s.p.Agent.Readiness(ctx, paneOf{site: s.at(at), session: session})
 	if err != nil {
-		return false, fmt.Errorf("read the screen of the session: %w", err)
+		return false, fmt.Errorf("look whether its Claude asks something: %w", err)
 	}
-	return strings.Contains(text, trusts), nil
+	return is == agent.AsksTrust, nil
 }
 
 // Terminal reads the panes of an agterm as the screen package does. It types nothing.

@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/umputun/agterm-hub/app/agent"
 )
 
 // typedOnly is Claude Code's own words on a skill the model may not start, and a text from the page never counts as typed.
@@ -24,16 +26,10 @@ var (
 	description = regexp.MustCompile(`(?m)^description:[ \t]*(?:[>|][-+]?[ \t]*\n[ \t]+)?(.+)$`)
 )
 
-// Skill is a skill a session can run.
-type Skill struct {
-	Name  string `json:"name"`
-	About string `json:"about"`
-}
-
 // Skills are those the Claude of a log can run, as Claude Code listed them to it, sorted by name. There are none in a log
 // that does not exist or has no listing yet.
-func Skills(path string) ([]Skill, error) {
-	res := []Skill{}
+func Skills(path string) ([]agent.Skill, error) {
+	res := []agent.Skill{}
 	f, err := os.Open(path) //nolint:gosec // the path of a log
 	if errors.Is(err, fs.ErrNotExist) {
 		return res, nil
@@ -81,20 +77,20 @@ func Skills(path string) ([]Skill, error) {
 			// the listing has a limited length, and past it the less used skills have their names alone
 			about = describedIn(config, name)
 		}
-		res = append(res, Skill{Name: name, About: about})
+		res = append(res, agent.Skill{Name: name, About: about})
 	}
 	return res, nil
 }
 
 // SkillsBefore are the skills in the newest other log of the same project that lists any, for a session that had no turn yet.
-func SkillsBefore(path string) ([]Skill, error) {
+func SkillsBefore(path string) ([]agent.Skill, error) {
 	type log struct {
 		path    string
 		changed time.Time
 	}
 	found, err := os.ReadDir(filepath.Dir(path))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return []Skill{}, fmt.Errorf("list the transcripts: %w", err)
+		return []agent.Skill{}, fmt.Errorf("list the transcripts: %w", err)
 	}
 	logs := make([]log, 0, len(found))
 	for _, entry := range found {
@@ -113,7 +109,7 @@ func SkillsBefore(path string) ([]Skill, error) {
 			return skills, err
 		}
 	}
-	return []Skill{}, nil
+	return []agent.Skill{}, nil
 }
 
 // describedIn is what the own file of a skill in a config folder says it is for, "" for a skill from elsewhere.

@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agterm"
+	"github.com/umputun/agterm-hub/app/claude"
 	"github.com/umputun/agterm-hub/app/config"
 )
 
@@ -50,9 +51,10 @@ func TestSessions_CommandsOfTheSettings(t *testing.T) {
 }
 
 func TestLaunchers_StartThePanesOfASessionAfresh(t *testing.T) {
-	s := New(Params{Home: "/home/user", Settings: func() config.Settings {
+	settings := func() config.Settings {
 		return config.Settings{Claude: []string{"work=~/.work", "claude2=~/.claude2"}, Codex: "codex2 --fast", Agy: "agy", PermissionMode: "plan"}
-	}})
+	}
+	s := New(Params{Agent: claude.New(claude.Params{Home: "/home/user", Settings: settings}), Home: "/home/user", Settings: settings})
 	own, err := s.launchers()
 	require.NoError(t, err)
 	tests := []struct {
@@ -73,11 +75,5 @@ func TestLaunchers_StartThePanesOfASessionAfresh(t *testing.T) {
 			assert.Equal(t, tt.want, own.fresh(node).Line)
 			assert.Equal(t, tt.peer, own.peer(node))
 		})
-	}
-}
-
-func TestQuoted(t *testing.T) {
-	for text, want := range map[string]string{"plan": "plan", "claude-opus-5-6[1m]": "'claude-opus-5-6[1m]'", "a'b; c": `'a'\''b; c'`, "": "''"} {
-		assert.Equal(t, want, quoted(text))
 	}
 }

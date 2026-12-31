@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/umputun/agterm-hub/app/agent"
 )
 
 func TestDecode_ValueOfAnotherTypeLosesOnlyItself(t *testing.T) {
@@ -48,5 +50,5 @@ func TestInput_CallKeepsACommandWholeAndCutsTheRest(t *testing.T) {
 	assert.Equal(t, long, got.Command())
 
 	assert.Len(t, input(data).call("a", toolAsk).Input["content"], len(long))
-	assert.Equal(t, &Call{ID: "a", Name: "x", Input: map[string]any{}}, input(nil).call("a", "x"))
+	assert.Equal(t, &agent.Call{ID: "a", Name: "x", Input: map[string]any{}}, input(nil).call("a", "x"))
 }

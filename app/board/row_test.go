@@ -3,7 +3,6 @@ package board
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -11,10 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 // aRow is a task on the page after a round.
@@ -69,10 +68,10 @@ func TestWindow_ADialogInTheSessionNeedsTheUser(t *testing.T) {
 		assert.Equal(t, []any{rowNeeds, right, "", "Its other agent waits for you"}, shown())
 
 		blocked(left)
-		b.aTurn(task).Calls = []transcript.Call{{ID: "c", Name: "Bash", Input: map[string]any{"command": "make install"}}}
+		b.aTurn(task).Calls = []agent.Call{{ID: "c", Name: "Bash", Input: map[string]any{"command": "make install"}}}
 		assert.Equal(t, []any{rowNeeds, left, "c", "It wants to run: make install"}, shown())
 
-		b.aTurn(task).Calls = append(b.aTurn(task).Calls, transcript.Call{ID: "d", Name: "Read"})
+		b.aTurn(task).Calls = append(b.aTurn(task).Calls, agent.Call{ID: "d", Name: "Read"})
 		assert.Equal(t, []any{rowNeeds, left, "", screen.PermissionLine}, shown(), "nobody knows which of two calls asks")
 
 		b.prompts[task.Pane] = screen.Prompt{Keys: &screen.Keys{Key: "k", Ask: "Turn it on?"}}
@@ -124,7 +123,7 @@ func TestWindow_APromptOfTheOtherAgentIsReadWithItsOwnLog(t *testing.T) {
 		s, ok := b.app.Session(task.Session)
 		require.True(t, ok)
 		b.mu.Lock()
-		b.logs[s.Right.ID] = "/logs/other.jsonl"
+		b.talks[s.Right.ID] = "other"
 		b.mu.Unlock()
 		b.hooks.CommandsFunc = func(conversation string) []screen.Command {
 			return []screen.Command{{At: map[string]float64{"other": 7, task.Conversation: 5}[conversation]}}
@@ -132,10 +131,10 @@ func TestWindow_APromptOfTheOtherAgentIsReadWithItsOwnLog(t *testing.T) {
 		var asked screen.Look
 		b.dialogs.KeysFunc = func(_ context.Context, look screen.Look) *screen.Keys {
 			asked = look
-			return &screen.Keys{Key: look.Log}
+			return &screen.Keys{Key: look.Conversation}
 		}
 		r := b.aRow(task)
-		assert.Equal(t, []string{right, "/logs/other.jsonl"}, []string{r.Dialog, r.Prompt})
+		assert.Equal(t, []string{right, "other"}, []string{r.Dialog, r.Prompt})
 		_, at, err := b.promptOf(b.ctx(), b.aTask(task.ID), b.last.Load().look, right)
 		require.NoError(t, err)
 		assert.Equal(t, at, asked, "the row and the page look at one prompt")
@@ -251,22 +250,22 @@ func TestWindow_WhatASessionSaysShowsUntilItReportsAndStays(t *testing.T) {
 func TestWindow_ATurnThatWasCutOff(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		for name, tt := range map[string]struct {
-			cut        transcript.Cut
-			unanswered []transcript.Question
+			cut        agent.Cut
+			unanswered []agent.Question
 			line       string
 			said       []string
 		}{
-			"by the user":     {transcript.Interrupted, nil, "Its turn was cut off: interrupted", []string{"Reads it."}},
-			"by an error":     {transcript.APIError, nil, "Its turn was cut off: Not logged in · Please run /login", []string{}},
-			"with a question": {transcript.Interrupted, []transcript.Question{{Text: "How is it?", Options: []transcript.Option{{Label: "Good"}, {Label: "Bad"}}}}, "Its question was closed without an answer", []string{"Reads it.", "**Question closed without an answer:** How is it?\n\n- Good\n- Bad"}},
+			"by the user":     {agent.Interrupted, nil, "Its turn was cut off: interrupted", []string{"Reads it."}},
+			"by an error":     {agent.APIError, nil, "Its turn was cut off: Not logged in · Please run /login", []string{}},
+			"with a question": {agent.Interrupted, []agent.Question{{Text: "How is it?", Options: []agent.Option{{Label: "Good"}, {Label: "Bad"}}}}, "Its question was closed without an answer", []string{"Reads it.", "**Question closed without an answer:** How is it?\n\n- Good\n- Bad"}},
 		} {
 			task := b.task(name)
 			time.Sleep(time.Second)
 			b.aSays(task, "Reads it.")
 			time.Sleep(time.Second)
 			turn := b.aTurn(task)
-			turn.State, turn.Cut, turn.Ended, turn.Unanswered = transcript.Stopped, tt.cut, b.now(), tt.unanswered
-			if tt.cut == transcript.APIError {
+			turn.State, turn.Cut, turn.Ended, turn.Unanswered = agent.Stopped, tt.cut, b.now(), tt.unanswered
+			if tt.cut == agent.APIError {
 				turn.Failure = "Not logged in · Please run /login"
 			}
 			b.aRests(task)
@@ -286,7 +285,7 @@ func TestWindow_AClosedQuestionStaysBesideAnotherOneAndAfterAResult(t *testing.T
 			b.reports(task, store.Report{Kind: kind, Text: "look"})
 			time.Sleep(time.Second)
 			turn := b.aTurn(task)
-			turn.State, turn.Cut, turn.Ended, turn.Unanswered = transcript.Stopped, transcript.Interrupted, b.now(), []transcript.Question{{Text: "How is it?"}}
+			turn.State, turn.Cut, turn.Ended, turn.Unanswered = agent.Stopped, agent.Interrupted, b.now(), []agent.Question{{Text: "How is it?"}}
 			b.aRests(task)
 			b.round()
 			b.round()
@@ -300,14 +299,14 @@ func TestWindow_AClosedQuestionStaysBesideAnotherOneAndAfterAResult(t *testing.T
 func TestWindow_OnlyTheUsersOwnWordsInTheSessionAnswerAQuestion(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		b.aTurn(task).Typed = []transcript.Text{{Text: "go", At: b.now()}}
+		b.aTurn(task).Typed = []agent.Text{{Text: "go", At: b.now()}}
 		time.Sleep(time.Second)
 		asked := b.aNeeds(task, "merge it?")
 		b.ends(task, "merge it?")
 		assert.Equal(t, asked, b.aRow(task).Need)
 
 		time.Sleep(time.Minute)
-		b.aTurn(task).Typed = append(b.aTurn(task).Typed, transcript.Text{Text: "yes", At: b.now()})
+		b.aTurn(task).Typed = append(b.aTurn(task).Typed, agent.Text{Text: "yes", At: b.now()})
 		time.Sleep(time.Second)
 		b.reports(task, store.Report{Kind: store.KindStage, Text: "merges it", Context: store.StageFinalizing})
 		r := b.aRow(task)
@@ -356,8 +355,8 @@ func TestWindow_ATaskWhoseSessionIsGoneSaysWhy(t *testing.T) {
 		b.aSession(done, func(s *agtermtest.Session) { s.Selected = true })
 		b.aFinishes(done, store.Report{Text: "fixed"})
 		b.aCloses(closed)
-		b.logs[other.Pane] = filepath.Join(b.dir, "another.jsonl")
-		b.logs[done.Pane] = ""
+		b.talks[other.Pane] = "another"
+		b.talks[done.Pane] = ""
 		b.round()
 		shown := func(t store.Task) []any {
 			r := b.rowAt(t.ID)
@@ -377,7 +376,7 @@ func TestWindow_AnOpenSessionNoHookToldOfHasNotEnded(t *testing.T) {
 	// it said that another conversation runs there and offered to start the task again, beside the session it had
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		b.logs[task.Pane] = ""
+		b.talks[task.Pane] = ""
 		b.round()
 		r := b.rowAt(task.ID)
 		assert.Equal(t, []any{store.StageStopped, whyUnheard, false, true}, []any{r.State, r.Why, r.Again, r.There})
@@ -419,13 +418,13 @@ func TestWindow_ATurnWhoseStartIsOutOfSightIsReadFurtherBackForAWait(t *testing.
 		task := b.task("fix the lexer")
 		b.reports(task, store.Report{Kind: store.KindStage, Text: "the nightly run", Context: store.StageWaiting})
 		looks := 0
-		full := transcript.Turn{State: transcript.Ended, Started: b.now() - 5, Ended: b.now()}
-		b.aReads(func(path string, look transcript.Look) (transcript.Turn, error) {
-			if path != b.logs[task.Pane] {
-				return b.turnOf(path, look)
+		full := agent.Turn{State: agent.Ended, Started: b.now() - 5, Ended: b.now()}
+		b.aReads(func(conversation string, typed bool) (agent.Turn, error) {
+			if conversation != b.talks[task.Pane] {
+				return b.turnOf(conversation, typed)
 			}
-			if !look.Typed {
-				return transcript.Turn{State: transcript.Ended, Ended: b.now(), Since: b.now()}, nil
+			if !typed {
+				return agent.Turn{State: agent.Ended, Ended: b.now(), Since: b.now()}, nil
 			}
 			looks++
 			return full, nil
@@ -439,11 +438,11 @@ func TestWindow_ATurnWhoseStartIsOutOfSightIsReadFurtherBackForAWait(t *testing.
 func TestWindow_AFailureInOneRowLeavesTheOthers(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		first, second := b.task("fix the lexer"), b.task("fix the parser")
-		b.aReads(func(path string, look transcript.Look) (transcript.Turn, error) {
-			if path == b.logs[first.Pane] {
-				return transcript.Turn{}, errors.New("no such permission")
+		b.aReads(func(conversation string, typed bool) (agent.Turn, error) {
+			if conversation == b.talks[first.Pane] {
+				return agent.Turn{}, errors.New("no such permission")
 			}
-			return b.turnOf(path, look)
+			return b.turnOf(conversation, typed)
 		})
 		require.NoError(t, b.refresh(b.ctx()))
 		assert.Equal(t, rowUnknown, b.rowAt(first.ID).State)

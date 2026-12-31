@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 const (
@@ -37,15 +37,15 @@ type held struct {
 // heldIn is the question a hook holds for the Claude of a pane, nil for none. One that its log knows to be over is let
 // go: no hook tells of an answer that was given in the terminal.
 func (w *Window) heldIn(ctx context.Context, at screen.Look) *held {
-	if at.Pane.Slot != left || at.Log == "" {
+	if at.Pane.Slot != left || at.Conversation == "" {
 		return nil
 	}
 	// before the log, which then knows at least as much of it
-	h, ok := w.Hooks.Held(stem(at.Log))
+	h, ok := w.Hooks.Held(at.Conversation)
 	if !ok {
 		return nil
 	}
-	turn, err := w.turn(at.Log, false)
+	turn, err := w.turn(at.Conversation, false)
 	if err != nil {
 		return nil
 	}
@@ -61,26 +61,26 @@ func (w *Window) heldIn(ctx context.Context, at screen.Look) *held {
 	if long := []rune(res.ask.Context); len(long) > contextShown {
 		res.ask.Context = string(long[len(long)-contextShown:])
 	}
-	res.ask.Questions = screenTurn("", transcript.Turn{Ask: &transcript.Ask{Questions: questions}}).Questions
+	res.ask.Questions = screenTurn("", agent.Turn{Ask: &agent.Ask{Questions: questions}}).Questions
 	for i := range res.ask.Questions {
 		if q := &res.ask.Questions[i]; q.Options == nil {
 			q.Options, q.Notes = []string{}, []string{}
 		}
 	}
-	sum := sha256.Sum256(fmt.Appendf(nil, "held\n%q\n%q\n%q\n%s", at.Pane.ID, at.Log, h.ID, h.Input))
+	sum := sha256.Sum256(fmt.Appendf(nil, "held\n%q\n%q\n%q\n%s", at.Pane.ID, at.Conversation, h.ID, h.Input))
 	res.ask.Key = hex.EncodeToString(sum[:16])
 	return res
 }
 
 // isOver tells whether a turn knows that a held question was answered, or closed with the turn it was asked in.
-func isOver(h hooks.Held, turn transcript.Turn) bool {
+func isOver(h hooks.Held, turn agent.Turn) bool {
 	return turn.Answered(h.Call) || max(turn.Started, turn.Ended) > h.At
 }
 
 // openIn gives the questions of a dialog that a hook holds, false when it is not the one the turn waits with.
-func openIn(h hooks.Held, turn transcript.Turn) ([]transcript.Question, bool) {
+func openIn(h hooks.Held, turn agent.Turn) ([]agent.Question, bool) {
 	var in struct {
-		Questions []transcript.Question `json:"questions"`
+		Questions []agent.Question `json:"questions"`
 	}
 	if json.Unmarshal(h.Input, &in) != nil || turn.Ask == nil {
 		return nil, false
@@ -106,8 +106,8 @@ func (w *Window) keyOnScreen(ctx context.Context, at screen.Look, h *held) (stri
 	return "", errNotClosed
 }
 
-func sameWords(a, b []transcript.Question) bool {
-	return slices.EqualFunc(a, b, func(x, y transcript.Question) bool { return x.Text == y.Text })
+func sameWords(a, b []agent.Question) bool {
+	return slices.EqualFunc(a, b, func(x, y agent.Question) bool { return x.Text == y.Text })
 }
 
 // readPrompt is what a pane asks: a question its hook holds, else what its screen shows.
@@ -142,11 +142,11 @@ func (w *Window) answerAsk(ctx context.Context, at screen.Look, key string, pick
 		return "", fmt.Errorf("answer the question: %w", err)
 	}
 	w.small.Lock()
-	w.given[stem(at.Log)] = h.call
+	w.given[at.Conversation] = h.call
 	w.small.Unlock()
 	// its log has the answer a moment later, and until then the question would show again
 	for end := w.Now().Add(takenWait); w.Now().Before(end); time.Sleep(closedLook) {
-		if turn, err := w.turn(at.Log, false); err == nil && (turn.Ask == nil || turn.Ask.ID != h.call) {
+		if turn, err := w.turn(at.Conversation, false); err == nil && (turn.Ask == nil || turn.Ask.ID != h.call) {
 			return screen.Resolved, nil
 		}
 	}
@@ -156,12 +156,12 @@ func (w *Window) answerAsk(ctx context.Context, at screen.Look, key string, pick
 // notGiven refuses keys for a question that has its answer through its hook, while its dialog can still be on screen.
 func (w *Window) notGiven(at screen.Look) error {
 	w.small.Lock()
-	call := w.given[stem(at.Log)]
+	call := w.given[at.Conversation]
 	w.small.Unlock()
 	if call == "" {
 		return nil
 	}
-	turn, err := w.turn(at.Log, false)
+	turn, err := w.turn(at.Conversation, false)
 	if err != nil {
 		return err
 	}

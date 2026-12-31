@@ -3,7 +3,6 @@ package board
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -11,11 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 	"github.com/umputun/agterm-hub/app/words"
 )
 
@@ -86,8 +85,8 @@ func cSends(b *bench, id int64, text string) {
 func cPaused(b *bench, title string) store.Task {
 	b.t.Helper()
 	task := b.task(title)
-	b.sessions.ReopenFunc = func(_ agterm.Session, log string, _ store.Task) (store.Reopen, error) {
-		return store.Reopen{Conversation: stem(log), Cwd: b.dir, Launcher: "claude-two", Peer: "codex"}, nil
+	b.sessions.ReopenFunc = func(_ agterm.Session, t store.Task) (store.Reopen, error) {
+		return store.Reopen{Conversation: t.Conversation, Cwd: b.dir, Launcher: "claude-two", Peer: "codex"}, nil
 	}
 	b.reports(task, store.Report{Kind: store.KindStage, Text: "the lexer", Context: store.StageImplementing, Minutes: 20})
 	b.round()
@@ -500,12 +499,12 @@ func TestWindow_ReadResultLeavesTheListUnlessItsSessionAsks(t *testing.T) {
 		b.round()
 		result := cTask(b, task.ID).Result
 		require.NoError(t, b.Store.See(b.ctx(), b.id, task.ID, result))
-		turn := b.turns[b.logs[task.Pane]]
-		turn.State, turn.Ask = transcript.Running, &transcript.Ask{ID: "ask1", Questions: []transcript.Question{cQuestion("Which?", "a", "b")}}
+		turn := b.turns[b.talks[task.Pane]]
+		turn.State, turn.Ask = agent.Running, &agent.Ask{ID: "ask1", Questions: []agent.Question{cQuestion("Which?", "a", "b")}}
 		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane = statusBlocked, left })
 		require.NoError(t, b.Leave(b.ctx(), task.ID, result))
 		assert.Zero(t, cTask(b, task.ID).Archived, "the dialog opened since the last round")
-		turn.State, turn.Ask = transcript.Ended, nil
+		turn.State, turn.Ask = agent.Ended, nil
 		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status = statusIdle })
 		b.round()
 		assert.NotZero(t, cTask(b, task.ID).Archived)
@@ -711,7 +710,7 @@ func TestWindow_QuestionStaysOverAPause(t *testing.T) {
 func TestWindow_TaskWithNoConversationToOpenAgainIsNotPaused(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		b.sessions.ReopenFunc = func(agterm.Session, string, store.Task) (store.Reopen, error) {
+		b.sessions.ReopenFunc = func(agterm.Session, store.Task) (store.Reopen, error) {
 			return store.Reopen{}, store.RefusedError("Its conversation cannot be found")
 		}
 		require.EqualError(t, b.StopOne(b.ctx(), cStop(b, task.ID), pickPause), "Its conversation cannot be found")
@@ -762,7 +761,7 @@ func TestWindow_FlagOfATaskIsThatOfItsSession(t *testing.T) {
 		assert.Nil(t, b.rowAt(done.ID).Flagged)
 		require.ErrorIs(t, b.Flag(b.ctx(), done.ID, true), errNoFlag)
 		require.ErrorIs(t, b.Flag(b.ctx(), 999, true), errNotListed)
-		b.logs[task.Pane] = filepath.Join(b.dir, "another.jsonl")
+		b.talks[task.Pane] = "another"
 		assert.Nil(t, b.aRow(task).Flagged, "its session is on another conversation")
 	})
 }

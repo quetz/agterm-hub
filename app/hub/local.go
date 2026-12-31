@@ -17,8 +17,10 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/board"
+	"github.com/umputun/agterm-hub/app/claude"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/forge"
 	"github.com/umputun/agterm-hub/app/screen"
@@ -156,15 +158,10 @@ func (s *Server) drafted() ([]int64, error) {
 	return res, nil
 }
 
-// folders are the config folders of all accounts, each once.
-func folders(set config.Settings, home string) []string {
-	var res []string
-	for _, a := range set.Accounts(home) {
-		if !slices.Contains(res, a.Folder) {
-			res = append(res, a.Folder)
-		}
-	}
-	return res
+// coder is the agent of the sessions and of the supervisors. This is the one place that says which. told is nil without a
+// server, whose hooks know the conversations at work.
+func (p Params) coder(told claude.Hooks) agent.Agent {
+	return claude.New(claude.Params{Settings: p.Config.Settings, Home: p.Home, Hooks: told, Labels: labels, Reported: reported(p.Program)})
 }
 
 func (s *Server) pageSettings() web.Settings {

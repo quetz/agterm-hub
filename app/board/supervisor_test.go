@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,9 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 func (b *bench) bBoss() store.Caller {
@@ -28,7 +26,7 @@ func (b *bench) bBossReads() {
 	b.t.Helper()
 	b.bRead(b.bBoss())
 	time.Sleep(time.Second)
-	b.turns[b.logs[b.pane(b.hub)]] = &transcript.Turn{State: transcript.Ended, Started: b.now() - 1, Ended: b.now()}
+	b.turns[b.talks[b.pane(b.hub)]] = &agent.Turn{State: agent.Ended, Started: b.now() - 1, Ended: b.now()}
 }
 
 // bUnreported is a task whose turn ended with these words and no report.
@@ -106,7 +104,7 @@ func TestWindow_TheErrorOfTheSupervisorComesBackWithTheText(t *testing.T) {
 		for range jobTries {
 			b.bBossReads()
 			turn := b.bTurn(b.pane(b.hub))
-			turn.State, turn.Cut, turn.Failure = transcript.Stopped, transcript.APIError, "Not logged in · Please run /login"
+			turn.State, turn.Cut, turn.Failure = agent.Stopped, agent.APIError, "Not logged in · Please run /login"
 			b.round()
 		}
 		assert.Equal(t, supervisorDown+": Not logged in · Please run /login", b.bEntry(entry).Reason)
@@ -236,14 +234,14 @@ func TestWindow_QuestionIsNotToldAgainWhileASubagentWorksOnIt(t *testing.T) {
 		b.round()
 		require.Len(t, b.bMail(b.hub), 1)
 		b.bBossReads()
-		log := b.logs[b.pane(b.hub)]
-		b.turns[log].State = transcript.Stopped
+		b.turns["boss"].State = agent.Stopped
 		require.NoError(t, b.Store.KeepAgent(b.ctx(), store.ChatAgent{Window: b.id, Chat: chat, ID: "a17", Conversation: "boss"}, 8))
-		own := filepath.Join(strings.TrimSuffix(log, ".jsonl"), "subagents", "agent-a17.jsonl")
-		require.NoError(t, os.MkdirAll(filepath.Dir(own), 0o700))
-		require.NoError(t, os.WriteFile(own, []byte("{}\n"), 0o600))
 		time.Sleep(time.Second)
-		require.NoError(t, os.Chtimes(own, time.Now(), time.Now()))
+		seen := b.now()
+		b.coder.SubagentSeenFunc = func(conversation, subagent string) float64 {
+			assert.Equal(t, []string{"boss", "a17"}, []string{conversation, subagent})
+			return seen
+		}
 		b.after(9 * time.Minute)
 		open := store.Filter{Authors: []string{store.AuthorUser}, States: []string{store.StateOpen}}
 		assert.Positive(t, b.bNewest(open).ID)
@@ -335,7 +333,7 @@ func TestWindow_TurnTheUserAnsweredInItsSessionIsNoQuestion(t *testing.T) {
 		task := b.bUnreported("fix the lexer", "Shall I merge it?")
 		time.Sleep(time.Second)
 		b.works(task)
-		b.bTurn(task.Pane).Typed = []transcript.Text{{Text: "yes", At: b.now()}}
+		b.bTurn(task.Pane).Typed = []agent.Text{{Text: "yes", At: b.now()}}
 		b.after(time.Minute)
 		b.after(time.Minute)
 		assert.Zero(t, b.bTask(task.ID).Need)

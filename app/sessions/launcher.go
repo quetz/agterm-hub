@@ -2,10 +2,9 @@ package sessions
 
 import (
 	"path/filepath"
-	"regexp"
 	"slices"
-	"strings"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/config"
 )
@@ -14,14 +13,12 @@ const (
 	claudeName = "claude"
 	codexName  = "codex"
 	agyName    = "agy"
-	ownMode    = "own" // the permission mode of the user's Claude settings
 )
 
 var (
 	errNoClaude = refused("no command for Claude Code is set. Name the one that starts it in the settings of the hub, such as claude")
 
 	shells = []string{"sh", "bash", "zsh", "dash", "ksh", "fish"}
-	plain  = regexp.MustCompile(`^[\w@%+=:,./-]+$`)
 )
 
 // launchers are the commands of the settings that start agents.
@@ -29,12 +26,12 @@ type launchers struct {
 	claude     []config.Account // never empty
 	supervisor string           // name of the program of its own command, "" without one
 	codex, agy string
-	mode       string
+	agent      agent.Agent
 }
 
 func (s *Sessions) launchers() (launchers, error) {
 	set := s.p.Settings()
-	res := launchers{claude: set.Accounts(s.p.Home), codex: set.Codex, agy: set.Agy, mode: set.PermissionMode,
+	res := launchers{claude: set.Accounts(s.p.Home), codex: set.Codex, agy: set.Agy, agent: s.p.Agent,
 		supervisor: nameOf(set.SupervisorCommand)}
 	if len(res.claude) == 0 {
 		return launchers{}, errNoClaude
@@ -73,18 +70,10 @@ func (l launchers) peer(node agterm.Session) string {
 		return l.agy
 	default:
 		if own, ok := l.known(name); ok {
-			return l.moded(own.Line)
+			return l.agent.Command(agent.Launch{Account: own.Line})
 		}
 		return ""
 	}
-}
-
-// moded is a command that starts a Claude in the permission mode of the settings.
-func (l launchers) moded(line string) string {
-	if l.mode == "" || l.mode == ownMode {
-		return line
-	}
-	return line + " --permission-mode " + quoted(l.mode)
 }
 
 // program names what runs in a pane: the program, or the script behind its shell. No other argument counts, since a
@@ -109,12 +98,4 @@ func nameOf(line string) string {
 		return filepath.Base(words[0])
 	}
 	return ""
-}
-
-// quoted makes one word of a text for a shell.
-func quoted(text string) string {
-	if plain.MatchString(text) {
-		return text
-	}
-	return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'"
 }

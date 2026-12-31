@@ -14,6 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent"
+	agentmocks "github.com/umputun/agterm-hub/app/agent/mocks"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/board/mocks"
@@ -24,7 +26,6 @@ import (
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 	"github.com/umputun/agterm-hub/app/words"
 )
 
@@ -32,10 +33,11 @@ import (
 // answers below. Its clock is that of the bubble the test runs in.
 type bench struct {
 	*Window
-	t   *testing.T
-	app *agtermtest.App
-	set config.Settings
-	dir string
+	t     testing.TB
+	app   *agtermtest.App
+	set   config.Settings
+	coder *agentmocks.AgentMock
+	dir   string
 
 	running context.Context // for what a test leaves running
 	stop    context.CancelFunc
@@ -45,12 +47,12 @@ type bench struct {
 	home    string // the session there, which gets the companions
 	others  []*Window
 
-	mu      sync.Mutex                  // for logs, since a session opens beside a round
-	logs    map[string]string           // the transcript of the Claude in each pane
-	turns   map[string]*transcript.Turn // by transcript
-	deaf    map[string]bool             // the panes that take no mail
-	asked   map[string]*transcript.Asked
-	rung    []string // the panes told of mail
+	mu      sync.Mutex             // for talks, since a session opens beside a round
+	talks   map[string]string      // the conversation in each pane
+	turns   map[string]*agent.Turn // by conversation
+	skills  map[string][]agent.Skill
+	deaf    map[string]bool // the panes that take no mail
+	rung    []string        // the panes told of mail
 	prompts map[string]screen.Prompt
 	drawn   bool // the dialog of a question is on the screen
 
@@ -77,12 +79,12 @@ func inWindow(t *testing.T, test func(b *bench)) {
 	})
 }
 
-func newBench(t *testing.T, app *agtermtest.App) *bench {
+func newBench(t testing.TB, app *agtermtest.App) *bench {
 	t.Helper()
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	b := &bench{t: t, app: app, dir: dir, project: filepath.Join(dir, "app"), drawn: true,
-		logs: map[string]string{}, turns: map[string]*transcript.Turn{}, deaf: map[string]bool{}, asked: map[string]*transcript.Asked{},
+		talks: map[string]string{}, turns: map[string]*agent.Turn{}, deaf: map[string]bool{},
 		prompts: map[string]screen.Prompt{}}
 	b.running, b.stop = context.WithCancel(t.Context())
 	require.NoError(t, os.MkdirAll(filepath.Join(b.project, ".git"), 0o700))
@@ -100,13 +102,13 @@ func newBench(t *testing.T, app *agtermtest.App) *bench {
 	hub := store.Hub{Window: app.Window(), Machine: "mac", Socket: app.Socket(), Session: b.hub, Pane: b.pane(b.hub)}
 	require.NoError(t, record.SaveHub(t.Context(), hub))
 	b.stub()
-	b.Window = New(Params{Hub: hub, Store: record, Agterm: agterm.New(app.Socket()), Logs: &mocks.LogsMock{TurnFunc: b.turnOf},
+	b.coder = &agentmocks.AgentMock{TurnFunc: b.turnOf, SkillsFunc: b.skillsOf,
+		RecordFunc: func(conversation string) string { return "/logs/" + conversation + ".jsonl" }}
+	b.Window = New(Params{Hub: hub, Store: record, Agterm: agterm.New(app.Socket()), Agent: b.coder,
 		Hooks: b.hooks, Dialogs: b.dialogs, Sessions: b.sessions, Center: b.center, Items: b.items, Summaries: b.sums,
 		Images: images.New(filepath.Join(dir, "pictures"), filepath.Join(dir, "home")), Words: words.New(cfg, "/bin/agterm-hub"),
 		Settings: func() config.Settings { return b.set }, Now: time.Now, Finder: func(context.Context, string) error { return nil },
-		FindLog: func(conversation string) (string, bool) {
-			return "/logs/" + conversation + ".jsonl", conversation != ""
-		}, Others: func() []*Window { return b.others }})
+		Others: func() []*Window { return b.others }})
 	return b
 }
 
@@ -135,25 +137,33 @@ func (b *bench) beside(name, project, workspace string) *Window {
 	return res
 }
 
-func (b *bench) turnOf(path string, _ transcript.Look) (transcript.Turn, error) {
-	if turn := b.turns[path]; turn != nil {
+func (b *bench) turnOf(conversation string, _ bool) (agent.Turn, error) {
+	if turn := b.turns[conversation]; turn != nil {
 		return *turn, nil
 	}
-	return transcript.Turn{State: transcript.None}, nil
+	return agent.Turn{State: agent.None}, nil
+}
+
+func (b *bench) skillsOf(conversations ...string) ([]agent.Skill, error) {
+	for _, conversation := range conversations {
+		if res := b.skills[conversation]; len(res) > 0 {
+			return res, nil
+		}
+	}
+	return nil, nil
 }
 
 func (b *bench) stub() {
 	b.hooks = &mocks.HooksMock{
-		LogFunc:      b.log,
-		ListensFunc:  func(pane string) bool { return b.log(pane) != "" && !b.deaf[pane] },
-		TakesFunc:    func(pane string, _ transcript.Turn) bool { return b.log(pane) != "" && !b.deaf[pane] },
-		CutOffFunc:   func(string, transcript.Turn, float64) bool { return false },
-		DeliverFunc:  func(pane string, _ bool) { b.rung = append(b.rung, pane) },
-		AskedFunc:    func(conversation string) *transcript.Asked { return b.asked[conversation] },
-		HeldFunc:     func(string) (hooks.Held, bool) { return hooks.Held{}, false },
-		DropFunc:     func(string) {},
-		CommandsFunc: func(string) []screen.Command { return nil },
-		StatusFunc:   func(string) string { return statusIdle },
+		ConversationFunc: b.talk,
+		ListensFunc:      func(pane string) bool { return b.talk(pane) != "" && !b.deaf[pane] },
+		TakesFunc:        func(pane string, _ agent.Turn) bool { return b.talk(pane) != "" && !b.deaf[pane] },
+		CutOffFunc:       func(string, agent.Turn, float64) bool { return false },
+		DeliverFunc:      func(pane string, _ bool) { b.rung = append(b.rung, pane) },
+		HeldFunc:         func(string) (hooks.Held, bool) { return hooks.Held{}, false },
+		DropFunc:         func(string) {},
+		CommandsFunc:     func(string) []screen.Command { return nil },
+		StatusFunc:       func(string) string { return statusIdle },
 	}
 	b.dialogs = &mocks.DialogsMock{
 		DrawnFunc:     func(context.Context, screen.Status) bool { return b.drawn },
@@ -175,10 +185,10 @@ func (b *bench) stub() {
 	}
 	b.sessions = &mocks.SessionsMock{
 		OpenFunc: b.open,
-		ReopenFunc: func(node agterm.Session, log string, _ store.Task) (store.Reopen, error) {
-			return store.Reopen{Conversation: stem(log), Cwd: node.Cwd}, nil
+		ReopenFunc: func(node agterm.Session, t store.Task) (store.Reopen, error) {
+			return store.Reopen{Conversation: t.Conversation, Cwd: node.Cwd}, nil
 		},
-		WorkFolderFunc: func(node agterm.Session, _ string, _ store.Task) string { return node.Cwd },
+		WorkFolderFunc: func(node agterm.Session, _ store.Task) string { return node.Cwd },
 		TrustFunc:      func(context.Context, sessions.Place, string) (bool, error) { return false, nil },
 		LimitsFunc:     func(context.Context) (sessions.Limits, error) { return sessions.Limits{}, nil },
 		ProjectsFunc:   func(open []string) []string { return open },
@@ -220,13 +230,13 @@ func (b *bench) runs(session, conversation string) {
 	pane := b.pane(session)
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.logs[pane] = filepath.Join(b.dir, conversation+".jsonl")
+	b.talks[pane] = conversation
 }
 
-func (b *bench) log(pane string) string {
+func (b *bench) talk(pane string) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.logs[pane]
+	return b.talks[pane]
 }
 
 func (b *bench) pane(session string) string {
@@ -305,15 +315,15 @@ func (b *bench) takes(t store.Task) []string {
 
 // works has the Claude of a task in the middle of a turn, and ends has it over with these words.
 func (b *bench) works(t store.Task) {
-	b.turns[b.logs[t.Pane]] = &transcript.Turn{State: transcript.Running, Started: b.now()}
+	b.turns[b.talks[t.Pane]] = &agent.Turn{State: agent.Running, Started: b.now()}
 	b.app.ChangeSession(t.Session, func(s *agtermtest.Session) {
 		s.Status, s.StatusPane, s.ActivePanes = statusActive, left, []string{left}
 	})
 }
 
 func (b *bench) ends(t store.Task, said string) {
-	turn := b.turns[b.logs[t.Pane]]
-	turn.State, turn.Ended, turn.Said, turn.SaidAt, turn.Reply = transcript.Ended, b.now(), said, b.now(), said
+	turn := b.turns[b.talks[t.Pane]]
+	turn.State, turn.Ended, turn.Said, turn.SaidAt, turn.Reply = agent.Ended, b.now(), said, b.now(), said
 	b.app.ChangeSession(t.Session, func(s *agtermtest.Session) { s.Status, s.ActivePanes = statusCompleted, nil })
 }
 

@@ -10,6 +10,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 )
 
@@ -17,19 +18,16 @@ const (
 	readyWait = 30 * time.Second
 	askWait   = 10 * time.Minute // the answer is the user's
 	boxLines  = 40
-	boxColumn = 2 // of the caret in an empty input box
 	askNote   = "Claude is not ready yet. Answer what it asks, and trust the folder of the hub. The page opens after that"
 )
 
-var (
-	marked   = regexp.MustCompile(`(?m)^[ \t]*❯`)
-	notFound = regexp.MustCompile(`(?i)not found|unknown command|no such file`)
-)
+var notFound = regexp.MustCompile(`(?i)not found|unknown command|no such file`)
 
 // starting is the supervisor from its start until its input box is on the screen.
 type starting struct {
 	session string
 	command string
+	agent   agent.Agent
 	runs    func(program string) bool // whether a program is Claude Code
 
 	awaited  bool // the user opened the hub, so its session may come to the front
@@ -78,26 +76,47 @@ func (w site) look(ctx context.Context, s *starting, node agterm.Session) (bool,
 	if s.asked && !runs {
 		return false, errors.New("the supervisor ended before it was ready. Open the hub again, answer what Claude asks, and trust the folder of the hub")
 	}
-	text, err := w.Text(ctx, agterm.TextRequest{Window: w.window, Session: s.session, Pane: agterm.Left, Lines: boxLines})
-	if err != nil {
-		return false, fmt.Errorf("read the screen of the supervisor: %w", err)
-	}
+	box := paneOf{site: w, session: s.session, lines: boxLines}
 	if !runs {
+		text, err := box.Text(ctx)
+		if err != nil {
+			return false, err
+		}
 		return false, s.missing(node, text)
 	}
-	// its answers have the mark of an input box, so it comes first
-	if strings.Contains(text, trusts) {
+	is, err := s.agent.Readiness(ctx, box)
+	if err != nil {
+		return false, fmt.Errorf("look whether the supervisor is ready: %w", err)
+	}
+	if is == agent.AsksTrust {
 		return false, w.ask(ctx, s)
 	}
-	// the picked row of a menu holds the caret in the column of an empty input box, but it is indented
-	if rows := marked.FindAllString(text, -1); len(rows) == 0 || rows[len(rows)-1] != "❯" {
-		return false, nil
-	}
-	column, err := w.Cursor(ctx, w.window, s.session, agterm.Left)
+	return is == agent.Ready, nil
+}
+
+// paneOf is the left pane of a session, as its agent looks at it.
+type paneOf struct {
+	site
+	session string
+	lines   int // 0 for the whole screen
+}
+
+// Text is what is on its screen.
+func (p paneOf) Text(ctx context.Context) (string, error) {
+	res, err := p.site.Text(ctx, agterm.TextRequest{Window: p.window, Session: p.session, Pane: agterm.Left, Lines: p.lines})
 	if err != nil {
-		return false, fmt.Errorf("read the caret of the supervisor: %w", err)
+		return "", fmt.Errorf("read the screen of the session: %w", err)
 	}
-	return column == boxColumn, nil
+	return res, nil
+}
+
+// Caret is the column of its caret.
+func (p paneOf) Caret(ctx context.Context) (int, error) {
+	res, err := p.Cursor(ctx, p.window, p.session, agterm.Left)
+	if err != nil {
+		return 0, fmt.Errorf("read the caret of the session: %w", err)
+	}
+	return res, nil
 }
 
 // ask brings a Claude that asks something in front of the user, once.
