@@ -81,9 +81,9 @@ func (f *folder) add(e event) {
 	}
 	if e.claude {
 		f.refused, t.Failure = nil, ""
-		// after a new login Claude Code tries a failed turn again, and no prompt says so. The words so far are the error's
+		// after a new login Claude Code tries a failed turn again, and no prompt says so
 		if t.Cut == agent.APIError {
-			t.Cut, t.Ended, t.Said, t.SaidAt, f.said, f.last = "", 0, "", 0, nil, agent.None
+			t.Cut, t.Ended, f.last = "", 0, agent.None
 			if t.Started > 0 {
 				f.last = agent.Running
 			}

@@ -635,7 +635,7 @@ func commandsOf(a agent.Agent, conversation string) []screen.Command {
 // wordsNow is what a task's session said since it last reported, nil for nothing.
 func wordsNow(t store.Task, turn agent.Turn) *Said {
 	if turn.Cut == agent.APIError || turn.SaidAt <= math.Max(t.Created, t.Reported) {
-		// an API error is in the log as words of the session
+		// a turn that failed shows its error alone
 		return nil
 	}
 	var own []string

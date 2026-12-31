@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/playwright-community/playwright-go"
+	"github.com/mxschmitt/playwright-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -344,6 +344,16 @@ func TestLight_TheFirstInputEndsTheGreenOne(t *testing.T) {
 		p.quiet()
 		assert.Len(t, h.front.posts("/api/touched"), 1, session)
 	}
+}
+
+func TestLight_AnEscapeInTheSettingsEndsItToo(t *testing.T) {
+	h := newHub(t)
+	p := h.open()
+	p.press("Control+,")
+	p.waitFor(".prefs nav")
+	p.goesGreen("S1")
+	p.press("Escape")
+	p.untilHere("it is off", func() bool { return h.light() == "idle" })
 }
 
 func TestLight_ARefusedInputIsMadeUpByTheNextOne(t *testing.T) {
