@@ -184,6 +184,11 @@ func (e *env) reply(d Draft) string {
 	return id
 }
 
+func (e *env) separate(window string, entry int64) error {
+	_, err := e.Separate(e.ctx(), window, entry)
+	return err
+}
+
 func (e *env) refusedReply(d Draft) error {
 	_, err := e.Reply(e.ctx(), d, "go on")
 	return err
@@ -352,29 +357,30 @@ func TestUpgrade_KeepsACopyThatTheProgramBeforeCanRead(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hub.db")
 	s, err := Open(t.Context(), path, "mac")
 	require.NoError(t, err)
-	assert.NoFileExists(t, path+".version-4")
+	assert.NoFileExists(t, path+".version-5")
 	for range 2 {
 		require.NoError(t, s.upgrade(t.Context(), path, slices.Concat(versions, []string{"CREATE TABLE more (id INTEGER)"})))
-		_, err = s.write.Exec("PRAGMA user_version=4; DROP TABLE more")
+		_, err = s.write.Exec("PRAGMA user_version=5; DROP TABLE more")
 		require.NoError(t, err)
 	}
 	require.NoError(t, s.Close())
-	info, err := os.Stat(path + ".version-4")
+	info, err := os.Stat(path + ".version-5")
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
-	old, err := OpenReadOnly(t.Context(), path+".version-4")
+	old, err := OpenReadOnly(t.Context(), path+".version-5")
 	require.NoError(t, err)
 	require.NoError(t, old.Close())
 }
 
-// second is a record of version 2, from before an agent had a name in it.
-func second(t *testing.T) string {
+// third is a record of version 3, from before an agent had a name in it.
+func third(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "hub.db")
 	db, err := connect(path, "")
 	require.NoError(t, err)
 	defer db.Close()
-	for _, script := range append(slices.Clone(versions[:2]), "PRAGMA user_version=2",
+	for _, script := range append(slices.Clone(versions[:3]), "PRAGMA user_version=3",
+		`INSERT INTO piloted (conversation) VALUES ('C1')`,
 		`INSERT INTO hubs (window, machine, socket, session, pane, launcher, url) VALUES ('W1', 'mac', '/s', 'S0', 'P0', 'claude2', '')`,
 		`INSERT INTO tasks (id, window, machine, session, pane, conversation, project, title, created, stage) VALUES (1, 'W1', 'mac', '', '', 'C1', '/app', 'fix it', 5, 'paused')`,
 		`INSERT INTO chats (id, window) VALUES (1, 'W1')`) {
@@ -390,11 +396,14 @@ func second(t *testing.T) string {
 }
 
 func TestUpgrade_GivesTheOldRecordsTheirAgent(t *testing.T) {
-	path := second(t)
+	path := third(t)
 	s, err := Open(t.Context(), path, "mac")
 	require.NoError(t, err)
 	defer s.Close()
-	assert.FileExists(t, path+".version-2")
+	assert.FileExists(t, path+".version-3")
+	var conversation string
+	require.NoError(t, s.read.Get(&conversation, "SELECT conversation FROM piloted"))
+	assert.Equal(t, "C1", conversation)
 	h, err := s.Hub(t.Context(), "W1")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"claude", "claude2"}, []string{h.Agent, h.Launcher})
@@ -414,7 +423,7 @@ func TestUpgrade_FindsTheTasksOfASessionByAnIndex(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hub.db")
 	db, err := connect(path, "")
 	require.NoError(t, err)
-	for _, script := range append(slices.Clone(versions[:3]), "PRAGMA user_version=3") {
+	for _, script := range append(slices.Clone(versions[:4]), "PRAGMA user_version=4") {
 		_, err = db.Exec(script)
 		require.NoError(t, err, script)
 	}

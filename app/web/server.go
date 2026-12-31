@@ -70,11 +70,11 @@ type start interface {
 
 type texts interface {
 	SaveImage(ctx context.Context, data []byte) (path string, err error)
-	Send(ctx context.Context, req board.Send) (chat int64, err error)
+	Send(ctx context.Context, req board.Send) (store.Entry, error)
 	SaveDraft(ctx context.Context, draft store.Draft) error
 	TakeBack(ctx context.Context, entry int64, unasked bool) (store.Draft, error)
 	SendOffered(ctx context.Context, entry int64, conversation string, need int64) error
-	Separate(ctx context.Context, entry int64) error
+	Separate(ctx context.Context, entry int64) (int64, error)
 	DropOffered(ctx context.Context, entry int64) error
 	HideSaid(ctx context.Context, entry int64) error
 	SeeChat(ctx context.Context, chat, line int64) error

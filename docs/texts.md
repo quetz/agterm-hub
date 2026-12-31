@@ -34,8 +34,9 @@ Two limits to know:
 
 ## Most likely yours to change
 
-These are a matter of taste. The settings screen has them on top, by a plain name, and the first
-two also under the settings of their lists in “GitHub and GitLab”. A text you changed yourself stands with them.
+These are a matter of taste. The settings screen has them on top, by a plain name. The first two also stand under the
+settings of their lists in “GitHub and GitLab”, the last two under “Autopilot answers after”. A text you changed yourself
+stands with them.
 
 | Text | What it is for |
 |---|---|
@@ -44,6 +45,13 @@ two also under the settings of their lists in “GitHub and GitLab”. A text yo
 | `judge-github.md` | how an agent decides which PRs, issues and discussions are listed under “Needs you” |
 | `judge-gitlab.md` | how it decides that for the issues at GitLab |
 | `decide.md` | what autopilot answers when the agent recommended nothing |
+| `autopilot-on.md` | what a session is told when its task goes on autopilot, such as `/my-skill`. Empty: nothing |
+| `autopilot-off.md` | what it is told when autopilot ends or you step in, if it got the text above. Empty: nothing |
+
+The two for autopilot are empty until you write something there. A session at work reads such a text after its next
+command. One that asked you something gets it with the answer, and one that waits for something else when it goes on: it
+is never woken for it. Turned on and off again before that, it reads neither. A new task on autopilot gets the text with
+its first words. An open review does not hold the text back: a session that runs a command beside it reads it then.
 
 All others below are the inner workings: how the agents report to the page and to each other. The hub counts on them, and
 most people never change one.

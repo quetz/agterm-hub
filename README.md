@@ -72,7 +72,8 @@ straight to the agent there.
 
 **3. The task gets a session.** It is a companion, which agterm lists under the session of the project. Claude Code
 starts there with your words. When the session of the project has a second agent beside it, such as Codex, the task can
-get one too.
+get one too. The hub then opens the task you typed, unless you are at something else by now or have that turned off in
+the settings.
 
 **4. The hub shows how it goes.** Tool calls, diffs and logs stay in the terminal. What reaches the hub is the stage,
 the steps, what the agent says and how much is left. Finished steps stay in the conversation. To watch the agent itself,
@@ -112,6 +113,10 @@ marks each answer autopilot gave.
 the draft of a comment, is submitted as it is. When the agent recommended nothing, it is told to decide by itself, which
 approves none of these. Permission prompts and plans of Claude Code always wait for you. Autopilot is off until you
 switch it on, so what protects you is where you do that.
+
+**It can tell the agent too.** Write a prompt of your own for autopilot going on and one for it going off, such as
+`/my-skill`, in the settings under “Autopilot answers after”. The session gets it with its next step. Both are empty at
+first.
 
 ## Done, GitHub and Chat
 
@@ -208,7 +213,7 @@ github-repos = owner/app, owner/site
 then change how the hub acts.
 
 **Prompts** are all the texts the hub tells the agents. A file of the same name in `~/.config/agterm-hub/texts` takes the
-place of a built-in one. Five are meant to be changed:
+place of a built-in one. Seven are meant to be changed:
 
 | Prompt | What it decides |
 |---|---|
@@ -216,6 +221,7 @@ place of a built-in one. Five are meant to be changed:
 | `work-item.md` | the same for an issue at GitLab |
 | `judge-github.md`, `judge-gitlab.md` | what counts as “needs you” in the lists. `agterm-hub judge LINK` tries it on one item |
 | `decide.md` | what autopilot says when the agent recommended nothing |
+| `autopilot-on.md`, `autopilot-off.md` | what a session is told when its task goes on autopilot, and off it again when it got the first one. Empty until you write them |
 
 You can replace the others as well, but the hub counts on what they say. When a new version has a better text than the
 one you replaced, the hub shows what is new in it. See [texts](docs/texts.md).

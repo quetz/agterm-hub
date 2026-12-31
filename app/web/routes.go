@@ -173,11 +173,11 @@ func (s *Server) textRoutes(r *routegroup.Bundle) {
 			return nil, malformedError("what is typed for an item goes to /api/begin")
 		}
 		takeOver(win, req.Task)
-		chat, err := win.Send(ctx, req)
+		line, err := win.Send(ctx, req)
 		if err != nil {
 			return nil, fmt.Errorf("send: %w", err)
 		}
-		return map[string]int64{"chat": chat}, nil
+		return map[string]int64{"chat": line.Chat, "entry": line.ID}, nil
 	}))
 	r.HandleFunc("POST /draft", act(s, func(ctx context.Context, win Window, req store.Draft) error {
 		if err := checkBox(req); err != nil {
@@ -191,8 +191,12 @@ func (s *Server) textRoutes(r *routegroup.Bundle) {
 	r.HandleFunc("POST /send-offered", act(s, func(ctx context.Context, win Window, req entryArgs) error {
 		return win.SendOffered(ctx, req.Entry, req.Conversation, req.Need)
 	}))
-	r.HandleFunc("POST /separate", act(s, func(ctx context.Context, win Window, req entryArgs) error {
-		return win.Separate(ctx, req.Entry)
+	r.HandleFunc("POST /separate", post(s, func(ctx context.Context, win Window, req entryArgs) (any, error) {
+		id, err := win.Separate(ctx, req.Entry)
+		if err != nil {
+			return nil, fmt.Errorf("start as new work: %w", err)
+		}
+		return map[string]int64{"entry": id}, nil
 	}))
 	r.HandleFunc("POST /drop-offered", act(s, func(ctx context.Context, win Window, req entryArgs) error {
 		return win.DropOffered(ctx, req.Entry)

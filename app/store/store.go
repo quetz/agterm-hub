@@ -23,6 +23,8 @@ var schema string
 var versions = []string{schema,
 	// what holds for all windows
 	"CREATE TABLE marks (name TEXT PRIMARY KEY)",
+	// the conversations that got the user's words for a task on autopilot, and none since for one that asks
+	"CREATE TABLE piloted (conversation TEXT PRIMARY KEY)",
 	// which agent works on a task and which one supervises. Until then both were Claude Code, and so was the name of the
 	// supervisor as an author, whichever agent it is
 	`ALTER TABLE hubs ADD COLUMN agent TEXT NOT NULL DEFAULT 'claude';

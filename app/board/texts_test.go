@@ -54,9 +54,9 @@ func (b *bench) bTyped(text string) int64 {
 // bAsks is a text typed in a chat, 0 for a new one.
 func (b *bench) bAsks(text string, chat int64) (entry, in int64) {
 	b.t.Helper()
-	in, err := b.Send(b.ctx(), Send{View: store.ViewChat, Text: text, Chat: chat})
+	line, err := b.Send(b.ctx(), Send{View: store.ViewChat, Text: text, Chat: chat})
 	require.NoError(b.t, err)
-	return b.bNewest(store.Filter{Authors: []string{store.AuthorUser}, NoTask: true}).ID, in
+	return line.ID, line.Chat
 }
 
 func (b *bench) bNewest(f store.Filter) store.Entry {
@@ -402,6 +402,22 @@ func bAssigned(b *bench, title, words string) int64 {
 	return entry
 }
 
+func TestWindow_ARowNamesTheTextItsTaskWasMadeFrom(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		line, err := b.Send(b.ctx(), Send{View: store.ViewTasks, Text: "fix the lexer"})
+		require.NoError(t, err)
+		assert.Equal(t, "fix the lexer", line.Text)
+		task, _, err := b.Store.Assign(b.ctx(), store.Assignment{Entry: line.ID, Part: 2, Task: store.Task{Window: b.id, Project: b.project, Title: "lexer"}, Words: line.Text})
+		require.NoError(t, err)
+		b.round()
+		assert.Equal(t, line.ID, b.rowAt(task.ID).From)
+
+		line, err = b.Send(b.ctx(), Send{Draft: b.bDraft(task.ID, "and the footer")})
+		require.NoError(t, err)
+		assert.Zero(t, line.ID)
+	})
+}
+
 func TestWindow_TextAtACompletedTaskWhoseSessionClosedIsPlacedByTheSupervisor(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.bGone("fix the lexer", "The arrows work. "+strings.Repeat("x", 260)+" https://example.com/owner/app/pull/1924")
@@ -419,8 +435,10 @@ func TestWindow_TextAtACompletedTaskWhoseSessionClosedIsPlacedByTheSupervisor(t 
 		}
 		assert.Empty(t, b.bMail(b.hub))
 
-		require.NoError(t, b.bSend(d))
+		sent, err := b.Send(b.ctx(), Send{Draft: d})
+		require.NoError(t, err)
 		line := b.bNewest(store.Filter{Authors: []string{store.AuthorUser}})
+		assert.Equal(t, line.ID, sent.ID)
 		assert.Equal(t, int64(0), line.Task)
 		assert.Equal(t, store.StateOpen, line.State)
 		assert.Positive(t, b.bTask(task.ID).Result)
@@ -543,7 +561,9 @@ func TestWindow_TextForAPausedTaskHasItGoOn(t *testing.T) {
 func TestWindow_OfferedTextCanBeNewWorkOrDropped(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")
-		require.NoError(t, b.Separate(b.ctx(), b.bOffer(task.ID, "search is slow")))
+		id, err := b.Separate(b.ctx(), b.bOffer(task.ID, "search is slow"))
+		require.NoError(t, err)
+		assert.Equal(t, b.bNewest(store.Filter{Authors: []string{store.AuthorUser}, NoTask: true}).ID, id)
 		line := b.bNewest(store.Filter{Authors: []string{store.AuthorUser}})
 		assert.Equal(t, store.StateOpen, line.State)
 		assert.Zero(t, line.Task)
@@ -558,7 +578,7 @@ func TestWindow_OfferedTextCanBeNewWorkOrDropped(t *testing.T) {
 		assert.Empty(t, b.bMail(task.Session))
 		assert.Equal(t, store.StateDropped, b.bLines(task.ID)[len(b.bLines(task.ID))-1].State)
 
-		_, err := b.Send(b.ctx(), Send{View: store.ViewTasks, Text: "also the docs", Separate: true})
+		_, err = b.Send(b.ctx(), Send{View: store.ViewTasks, Text: "also the docs", Separate: true})
 		require.NoError(t, err)
 		assert.Equal(t, store.ContextSeparate, b.bNewest(store.Filter{Authors: []string{store.AuthorUser}}).Context)
 	})
