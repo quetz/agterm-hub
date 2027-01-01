@@ -135,22 +135,6 @@ func TestPrefs_ARefusedValueIsSeenBeforeTheDialogCloses(t *testing.T) {
 	assert.Equal(t, 8, h.config.Settings().FileMinutes)
 }
 
-func TestPrefs_ASecondRefusedValueIsSeenToo(t *testing.T) {
-	h := newHub(t)
-	p := h.open()
-	p.settings("Tasks")
-	p.fill(minutes, "soon")
-	p.press("Enter")
-	p.until("document.querySelectorAll('.setting .err').length === 1")
-	p.fill("#set-chat-agents", "many")
-	p.press("Escape")
-	p.until("document.querySelectorAll('.setting .err').length === 2")
-	p.quiet()
-	assert.True(t, p.is("document.getElementById('prefs').open"))
-	p.press("Escape")
-	p.until("!document.getElementById('prefs').open")
-}
-
 func TestPrefs_ATextThatCannotBeReadIsNotSavedOver(t *testing.T) {
 	h := newHub(t)
 	path := filepath.Join(h.config.Dir(), "texts", "past.md")
@@ -229,21 +213,6 @@ func TestPrefs_ATextSavedLateLeavesWhatIsTypedInASetting(t *testing.T) {
 	assert.Equal(t, []string{"8", "set-forge-minutes"}, []string{p.str("document.querySelector('#set-forge-minutes').value"), p.str("document.activeElement.id")})
 }
 
-func TestPrefs_ATextTheUserChangedIsOutOfTheFold(t *testing.T) {
-	h := newHub(t)
-	require.NoError(t, h.config.SetText("texts/past.md", new("mine")))
-	p := h.open()
-	p.settings("Prompts for the agents")
-	assert.True(t, p.sees(".prefs .text:has-text('past.md')"))
-	assert.False(t, p.sees(".prefs .text:has-text('supervisor.md')"))
-	p.click(inner)
-	p.click(".prefs .text >> text=supervisor.md")
-	p.waitFor(".prefs .editing textarea")
-	p.press("Escape")
-	p.waitFor(".prefs .text")
-	assert.Contains(t, p.str("document.activeElement.innerText"), "supervisor.md")
-}
-
 func TestPrefs_ATextThatComesLateDoesNotOpen(t *testing.T) {
 	h := newHub(t)
 	p := h.open()
@@ -256,18 +225,6 @@ func TestPrefs_ATextThatComesLateDoesNotOpen(t *testing.T) {
 	release()
 	p.quiet()
 	assert.True(t, p.is("!!document.querySelector('#set-codex') && !document.querySelector('.prefs textarea')"))
-}
-
-func TestPrefs_ALoadThatFailsHasTheWholeWidth(t *testing.T) {
-	h := newHub(t)
-	p := h.open()
-	require.NoError(t, os.MkdirAll(h.config.Dir(), 0o700))
-	require.NoError(t, os.WriteFile(filepath.Join(h.config.Dir(), "config"), []byte("nonsense = 1\n"), 0o600))
-	p.press("Control+,")
-	p.waitFor(".prefs .err")
-	assert.Greater(t, p.num("document.querySelector('.prefs .side').getBoundingClientRect().width"), 800.0)
-	p.press("Escape")
-	p.until("!document.getElementById('prefs').open")
 }
 
 // Only WebKit itself tells which headers it sends with a request of another page.

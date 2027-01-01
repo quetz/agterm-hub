@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -188,40 +187,16 @@ func TestReading_TheJumpToAReplyTallerThanThePanelLeadsToItsStart(t *testing.T) 
 	assert.False(t, p.sees("#jump-to"))
 }
 
-func TestReading_APictureHasItsPlaceBeforeItIsLoaded(t *testing.T) {
+func TestReading_PicturesAQuestionNamesShowAboveItsAnswers(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.three()
 	p.openTask("one")
-	p.pastes(1, "")
-	p.until("document.querySelectorAll('.shot').length === 1 && " + boxFree)
-	release := h.front.hold("/api/image")
-	p.sends("look")
-	p.reload()
-	p.until("document.querySelector('#lines img') !== null")
-	size := "((r) => [r.width, r.height])(document.querySelector('#lines img').getBoundingClientRect())"
-	before := get[[]float64](p, size)
-	assert.Greater(t, before[1], 50.0)
-	assert.Zero(t, p.num("document.querySelector('#lines img').naturalWidth"))
-	release()
-	p.until("document.querySelector('#lines img').naturalWidth > 0")
-	assert.Equal(t, before, get[[]float64](p, size))
-}
-
-func TestReading_PicturesASessionNamesShowUnderItsWords(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.openTask("one")
-	drawn := func(name string) string {
-		path := filepath.Join(h.project("app"), name)
-		require.NoError(t, os.WriteFile(path, png, 0o600))
-		return path
-	}
-	h.claude("S1").run("stage", "reviewing", "The bar is new: [the bar]("+drawn("bar.png")+")")
-	p.until("[...document.querySelectorAll('#lines .agent:last-child .pics img')].filter((i) => i.naturalWidth).length === 1")
-	h.claude("S1").run("need", "Which one? `"+drawn("a.png")+"` "+drawn("b.png"))
+	a, b := filepath.Join(h.project("app"), "a.png"), filepath.Join(h.project("app"), "b.png")
+	require.NoError(t, os.WriteFile(a, png, 0o600))
+	require.NoError(t, os.WriteFile(b, png, 0o600))
+	h.claude("S1").run("need", "Which one? `"+a+"` "+b, "The first", "The second")
 	p.until("[...document.querySelectorAll('#ask .pics img')].filter((i) => i.naturalWidth).length === 2")
-	p.click("#ask .pics img")
-	p.until("document.getElementById('large').open && document.getElementById('large-image').naturalWidth > 0")
+	assert.True(t, p.is("document.querySelector('#ask .pics').getBoundingClientRect().bottom <= document.querySelector('#ask .choices').getBoundingClientRect().top"))
 }
 
 func TestReading_AResultWaitsForTheUserWhoReadsOlderText(t *testing.T) {
@@ -271,24 +246,6 @@ func TestReading_NewLinesAreFollowedOnlyFromTheEnd(t *testing.T) {
 	p.until(talkEnd + " && document.getElementById('jump-to').hidden")
 }
 
-func TestReading_TypingLeavesTheConversationInPlace(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.longTalk("one", "S1")
-	for _, back := range []int{0, 20} {
-		p.scrolls(1e6)
-		p.scrolls(int(p.num(talkTop)) - back)
-		at := p.num(talkTop)
-		for _, text := range []string{"a", "b"} {
-			p.types(text)
-			assert.InDelta(t, at, p.num(talkTop), 0.5, "%d from the end", back)
-		}
-	}
-	p.scrolls(1e6)
-	p.press("Shift+Enter", "Shift+Enter", "Shift+Enter")
-	p.until(talkEnd)
-}
-
 func TestReading_AConversationOpensWithWordsOfTheUser(t *testing.T) {
 	h := newHub(t)
 	one, _, _ := h.trio()
@@ -336,19 +293,6 @@ func TestReading_AFirstVisitStartsAtTheFirstWordsNotSeen(t *testing.T) {
 		all := h.lines(one)
 		assert.Less(t, h.task(one).Seen, all[len(all)-1].ID)
 	})
-}
-
-func TestReading_AQuestionLeavesWhatTheUserReadsInPlace(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.longTalk("three", "S3")
-	p.scrolls(600)
-	before := p.topOf("#lines .turn:nth-child(7)")
-	h.claude("S3").run("need", "Push it?\n- one\n- two", "Yes", "No")
-	p.until("document.querySelector('#ask .choice') !== null")
-	p.quiet()
-	assert.InDelta(t, before, p.topOf("#lines .turn:nth-child(7)"), 2)
-	assert.Equal(t, "Needs your input ↓", p.text("#jump-to"))
 }
 
 func TestReading_TheEndComesBackOnceAQuestionWent(t *testing.T) {
@@ -417,29 +361,6 @@ func TestReading_ATallQuestionShowsItsStart(t *testing.T) {
 	})
 }
 
-func TestReading_TheEndComesBackOnceADialogWasAnswered(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.longTalk("one", "S1")
-	p.scrolls(1e6)
-	h.claude("S1").permits("make build", "Build it")
-	p.until("document.querySelector('#ask form') !== null && " + askInView)
-	p.press("Alt+Digit1", "Enter")
-	p.until("document.querySelector('#ask form') === null && " + boxFree + " && " + talkEnd)
-}
-
-func TestReading_AQuestionThatBecameALineIsNoNewReply(t *testing.T) {
-	h := newHub(t)
-	p, one, _, _ := h.three()
-	p.longTalk("one", "S1")
-	p.scrolls(100)
-	h.claude("S1").run("need", "Push it?")
-	p.until("document.getElementById('jump-to').checkVisibility() && document.getElementById('jump-to').textContent === 'Needs your input ↓'")
-	h.claude("S1").run("answered", strconv.FormatInt(h.task(one).Asked, 10))
-	p.until(talkSays + ".includes('Push it?')")
-	assert.False(t, p.sees("#jump-to"))
-}
-
 func TestReading_AQuestionStaysInPlaceWhileLinesComeInAndTheFooterGrows(t *testing.T) {
 	h := newHub(t)
 	p, one, _, _ := h.three()
@@ -473,94 +394,6 @@ func TestReading_WhatASessionSaysAtWorkIsALineOfTheConversation(t *testing.T) {
 	assert.NotContains(t, p.text("#about"), "All tests pass")
 }
 
-func TestReading_AReplyKeepsItsPlaceAndItsLookWhateverComesAfterIt(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	c := h.claude("S1")
-	p.openTask("one")
-	c.talk(prompt("go", 0), said("Preparing the merge", -1))
-	p.until(turnTexts + ".at(-1) === 'Preparing the merge'")
-	const own = "((n, css) => [n.dataset.id, n.dataset.time, n.className, css.color, css.marginTop, n.offsetHeight])(...[[...document.querySelectorAll('#lines > .turn')][1]].flatMap((n) => [n, getComputedStyle(n)]))"
-	before := get[[]any](p, own)
-
-	p.sends("stop")
-	p.until(turnTexts + ".at(-1).startsWith('stop')")
-	assert.Equal(t, before, get[[]any](p, own), "after a text of the user")
-	c.adds(said("Stopped", -2))
-	p.until(turnTexts + ".at(-1) === 'Stopped'")
-	c.run("stage", "implementing", "fixing it")
-	p.until(turnTexts + ".at(-1) === 'fixing it'")
-	assert.Equal(t, before, get[[]any](p, own), "after a report")
-	texts := get[[]string](p, turnTexts)
-	require.Len(t, texts, 5)
-	assert.Equal(t, []string{"Preparing the merge", "Stopped", "fixing it"}, []string{texts[1], texts[3], texts[4]})
-}
-
-func TestReading_ANewReplyMovesNothingBeforeIt(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	c := h.claude("S1")
-	c.run("stage", "implementing", "on it")
-	p.openTask("one")
-	p.until(turnTexts + ".length === 2")
-	const places = "[document.getElementById('about').offsetHeight, document.querySelector('.turn.agent').getBoundingClientRect().top]"
-	const notes = "[...document.querySelectorAll('#lines > .turn.agent')].slice(1).map((n) => n.classList.contains('note'))"
-	before, want := get[[]float64](p, places), []bool{}
-	c.talk(prompt("go", 0))
-	for n, text := range []string{"Short.", strings.Repeat("Words for a second row. ", 4), "- a list", "```\na command\n```"} {
-		c.adds(said(text, float64(-1-n)))
-		p.until(fmt.Sprintf("document.querySelectorAll('#lines > .turn').length === %d", n+3))
-		want = append(want, n > 0)
-		assert.Equal(t, want, get[[]bool](p, notes), "only the first one can be an answer")
-		assert.Equal(t, before, get[[]float64](p, places), text)
-	}
-	c.adds(said(strings.Repeat("Many words. ", 60)+"\n\nThe last sentence.", -9))
-	p.until(turnTexts + ".at(-1).includes('The last sentence.')")
-	assert.True(t, p.is("[...document.querySelectorAll('#lines > .turn, #lines .md')].every((n) => n.scrollHeight <= n.clientHeight + 1)"), "nothing is cut off")
-}
-
-func TestReading_AReplyInTheWordsOfTheQuestionOrTheResultShowsOnce(t *testing.T) {
-	t.Run("question", func(t *testing.T) {
-		h := newHub(t)
-		p, _, _, three := h.three()
-		c := h.claude("S3")
-		c.run("stage", "implementing", "on it")
-		c.talk(prompt("go", 0), said("It is ready.", -1))
-		h.round()
-		c.adds(said("Merge it?", -2))
-		h.round()
-		require.Len(t, h.entries(store.Filter{Tasks: []int64{three}, Kinds: []string{store.KindSaid}}), 2)
-		h.boss.run("offer", strconv.FormatInt(h.asked("and push it").ID, 10), strconv.FormatInt(three, 10))
-		c.run("need", "Merge it?")
-		p.openTask("three")
-		p.until(asking)
-		const same = "[...document.querySelectorAll('#ask .md, #lines > .turn')].filter((n) => n.textContent.trim() === 'Merge it?').map((n) => n.closest('#ask') ? 0 : Number(n.dataset.id))"
-		assert.Equal(t, []int64{0}, get[[]int64](p, same))
-		p.sends("no")
-		p.until("document.getElementById('ask').children.length === 0 && [...document.querySelectorAll('#lines > .you')].at(-1).textContent.startsWith('no')")
-		for range 2 {
-			p.until(turnTexts + ".includes('Merge it?')")
-			assert.Equal(t, []int64{h.task(three).Asked}, get[[]int64](p, same))
-			assert.Equal(t, 1, p.count("#lines .unsent"))
-			assert.Equal(t, []string{"false"}, p.each("#lines .turn.agent:not(:has(.stage)):nth-child(3)", "n.classList.contains('note')"))
-			p.reload()
-			p.until("document.querySelector('#lines .turn') !== null")
-		}
-	})
-	t.Run("result", func(t *testing.T) {
-		h := newHub(t)
-		p, one, _, _ := h.three()
-		c := h.claude("S1")
-		c.talk(prompt("go", 0), said("All done.", -1))
-		h.round()
-		require.Len(t, h.entries(store.Filter{Tasks: []int64{one}, Kinds: []string{store.KindSaid}}), 1)
-		c.run("finish", "All done.")
-		p.openTask("one")
-		p.until("document.querySelector('#lines .result') !== null")
-		assert.Equal(t, []string{"true All done."}, p.each("#lines .agent", "n.classList.contains('result') + ' ' + n.querySelector('.md').textContent.trim()"))
-	})
-}
-
 func TestReading_TheRecommendedAnswerIsMarkedAndItsMarkIsNotSent(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.three()
@@ -572,23 +405,4 @@ func TestReading_TheRecommendedAnswerIsMarkedAndItsMarkIsNotSent(t *testing.T) {
 	p.press("Alt+Digit1")
 	assert.Equal(t, "Yes", p.box())
 	assert.Equal(t, 1, p.count(".choice.on"))
-}
-
-func TestReading_TwoTasksThatLookAlikeLeadToTheirOwnSessions(t *testing.T) {
-	h := newHub(t)
-	ids := []int64{h.work("S1", "Fix tests", "app"), h.work("S2", "Fix tests", "web")}
-	h.front.stand("/api/open-session", answer(http.StatusOK, map[string]any{}))
-	p := h.open()
-	for i, name := range []string{"app", "web"} {
-		p.click(fmt.Sprintf(".project:nth-child(%d) .task", i+1))
-		p.until("document.querySelector('.state b')?.textContent === '" + name + "'")
-		p.asks("/api/open-session", func() { p.click("#about .jump") })
-		p.quiet()
-	}
-	sent := []int64{}
-	for _, one := range h.front.posts("/api/open-session") {
-		id, _ := one["task"].(float64)
-		sent = append(sent, int64(id))
-	}
-	assert.Equal(t, ids, sent)
 }

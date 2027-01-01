@@ -11,8 +11,8 @@ go test -tags e2e -count=1 -timeout 110s -run 'TestPicks_' -v ./e2e/   # some of
 
 | Flag | |
 |---|---|
-| `-pages 14` | tests that run at once |
-| `-browsers 4` | WebKit processes they share |
+| `-pages 5` | tests that run at once, for about four cores. More of them take the Mac from the user and hide what a test costs |
+| `-browsers 1` | WebKit processes they share |
 | `-late 100ms` | delays each request of a page and each answer by a random time up to this one, see “Waiting” |
 | `-hublog` | shows what the servers log |
 | `-artifacts -outputdir DIR` | keeps a picture of the page for each test that failed, in `DIR/_artifacts`. At GitHub it is an artifact of the run |
@@ -21,8 +21,9 @@ go test -tags e2e -count=1 -timeout 110s -run 'TestPicks_' -v ./e2e/   # some of
 about 20 seconds and needs agterm in the Applications folder and ImageMagick. These tests have the build tag `shots`, so
 `make e2e` leaves them out.
 
-A test costs about 30 ms while others run beside it, and 150 ms alone. One that takes over a second waits for something
-that never comes by itself, see “Waiting”.
+A test costs about 0.4 s of processor time: 0.1 s for its server and its page, 20 ms for a press that opens a task, 13 ms
+for a key. One that takes over a second waits for something that never comes by itself, see “Waiting”. All of them have to
+end within a minute on these four cores, see the tests in `.claude/rules/go.md`.
 
 ## A test
 
@@ -77,7 +78,8 @@ The helpers wait by themselves until the page is through with what it does, so a
 delays an answer in a handler of its own says so with `h.front.delays(path)`, else the helpers wait for it.
 
 A test that passes on a fast Mac can still fail on a slow machine. `-late` finds it here: a run with 60 ms, 200 ms and
-400 ms has to pass as one without. It takes one to four minutes.
+400 ms has to pass as one without. It takes one to four minutes, so it is for a change of the helpers and for a failure
+at GitHub, not for each change. Its tests mostly sleep, so here `-pages 14 -browsers 4` is right.
 
 - `p.until(js)` waits until the expression is true, `p.untilHere` for something outside of the page, `p.waitFor` for an
   element. While they wait the server looks at everything all the time, so a change needs no `h.round()` before them.
@@ -90,8 +92,9 @@ A test that passes on a fast Mac can still fail on a slow machine. `-late` finds
   of and those at the loop: a part with another size in both is the one that changed.
 - A test never touches the user's Mac. A copy goes to `window.copied`, and a right click that the page leaves to the Mac's
   own menu sets `window.native` in place of opening it. Never take these guards out of `pool_test.go`.
-- The clock of autopilot takes 3 s at least (`autopilot-seconds`), and a prompt that counts down does it in true seconds.
-  These are the only true waits.
+- The clock of autopilot takes 3 s at least (`autopilot-seconds`), a prompt that counts down does it in true seconds, and
+  the page looks once a second whether something is still begun, before it tells the server. These are the only true
+  waits. Never have it look sooner: an answer that takes longer than that then keeps the page busy, and tests fail.
 - A page is used again by the next test. What a test changes in `window` ends with its next load.
 
 A transcript is about a task only from when the task began: give the rows of a turn that should count as its end `0`
@@ -102,6 +105,7 @@ seconds, as in `said("Done.", 0), ended(0)`.
 - What can break and would matter to the user: a lost or misdirected text, a wrong state, something they cannot reach or
   read. Never a color, a size, a label or the wording as such.
 - Several cases of one path go into one test or a table. What another test goes through already needs no test.
+- What only a browser can show. A rule of the server is tested in `app/`, where a test costs a small part of one here.
 - The behavior of this server, where it differs from an older one by design.
 - When a test fails, find out whether the server, the page or the test is wrong. Never make it weaker, and never run it
   again until it passes.

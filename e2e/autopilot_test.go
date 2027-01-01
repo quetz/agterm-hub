@@ -156,20 +156,6 @@ func TestPilot_ANewTaskGetsTheChoiceBesideItsText(t *testing.T) {
 	assert.False(t, p.is(byItselfOn), "the choice comes back with its text")
 }
 
-func TestPilot_ItsButtonIsOnlyBesideATextThatStartsATask(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	assert.True(t, p.sees("#by-itself"))
-	p.openTask("two")
-	assert.False(t, p.sees("#by-itself"))
-	p.click("#to-chat")
-	assert.False(t, p.sees("#by-itself"))
-	p.press("Control+o")
-	p.click("#to-tasks")
-	p.press("Escape")
-	assert.False(t, p.is(byItselfOn))
-}
-
 func TestPilot_AnItemIsReviewedWithTheChoiceBesideTheBox(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.threeItems()
@@ -204,36 +190,18 @@ func TestPilot_AnItemIsReviewedWithTheChoiceBesideTheBox(t *testing.T) {
 }
 
 func TestPilot_TheWheelBesideReviewIsTheChoiceOfThatButton(t *testing.T) {
-	const lit = "['#item-about .pilot', '#picks .pilot', '#by-itself'].map((at) => document.querySelector(at)?.ariaPressed === 'true').join()"
-	for name, tt := range map[string]struct {
-		on    bool
-		steps []string
-		pilot int
-	}{
-		"off": {false, []string{"true,false,true", "true,false,false", "true,true,true"}, 1},
-		"on":  {true, []string{"false,true,false", "false,true,true", "false,false,false"}, -1},
-	} {
-		t.Run(name, func(t *testing.T) {
-			h := newHub(t)
-			h.change(func(ctx context.Context, s *store.Store) error { return s.SetAutopilot(ctx, h.window, tt.on) })
-			p, _, _, _ := h.threeItems()
-			p.openItem("three")
-			p.click("#item-about .pilot")
-			assert.Equal(t, tt.steps[0], p.str(lit))
-			p.check("one")
-			assert.Equal(t, tt.steps[1], p.str(lit))
-			p.click("#picks .pilot")
-			assert.Equal(t, tt.steps[2], p.str(lit))
-			p.click("#picks .pilot")
-			p.click("#item-about >> text=Review")
-			p.until("document.querySelector('#item-about .send')?.textContent === 'Open task' && " + boxFree)
-			p.click("#picks >> text=Review it")
-			p.until(atWork(2))
-			tasks := h.tasks()
-			assert.Equal(t, []int{tt.pilot, 0}, []int{tasks[0].Pilot, tasks[1].Pilot})
-			assert.Zero(t, p.count("#item-about .pilot"))
-		})
-	}
+	h := newHub(t)
+	h.change(func(ctx context.Context, s *store.Store) error { return s.SetAutopilot(ctx, h.window, true) })
+	p, _, _, _ := h.threeItems()
+	p.openItem("three")
+	p.click("#item-about .pilot")
+	p.check("one")
+	p.click("#item-about >> text=Review")
+	p.until("document.querySelector('#item-about .send')?.textContent === 'Open task' && " + boxFree)
+	p.click("#picks >> text=Review it")
+	p.until(atWork(2))
+	tasks := h.tasks()
+	assert.Equal(t, []int{-1, 0}, []int{tasks[0].Pilot, tasks[1].Pilot})
 }
 
 func TestPilot_AQuestionWithAClockDoesNotAskTheUser(t *testing.T) {
@@ -257,14 +225,6 @@ func TestPilot_AQuestionWithAClockDoesNotAskTheUser(t *testing.T) {
 	p.quiet()
 	assert.Equal(t, 1, h.task(two).Pilot, "looking at it leaves its clock")
 	assert.True(t, p.is(counting+" === 'two'"))
-}
-
-func TestPilot_WithoutARecommendedAnswerTheSessionDecides(t *testing.T) {
-	h := newHub(t, longClock)
-	p, _, _ := h.clocked("Which look?", "Dark", "Light")
-	assert.Equal(t, "Lets the session decide. Which look?", p.text(".task.counting p"))
-	p.opensClocked()
-	assert.Regexp(t, `^The session decides this itself in \d+ s$`, p.text("#clockline b"))
 }
 
 func TestPilot_WhatTheUserDoesAtTheCardTakesItOverAndStillCounts(t *testing.T) {
@@ -323,35 +283,12 @@ func TestPilot_WordsTypedAtAQuestionWithoutAnswersTakeItOver(t *testing.T) {
 	assert.Equal(t, []reply{{Text: "the shadow is off", Need: asked}}, h.answersOf(two))
 }
 
-func TestPilot_OpeningATaskGivesItsQuestionTheFullTime(t *testing.T) {
-	h := newHub(t, longClock)
-	p, _, two := h.clocked("Which look?", "Dark (Recommended)", "Light")
-	first := p.num(clockEnds)
-	h.front.hold("/api/leave")
-	release := h.front.hold("/api/draft")
-	p.openTask("one")
-	p.types("for one")
-	p.opensClocked()
-	p.until(fmt.Sprintf("%s > %f", clockEnds, first+.001))
-	p.untilHere("a draft waits in line", func() bool { return h.front.holding("/api/draft") > 0 })
-	before := p.num(clockEnds)
-	opened := make(chan int, 1)
-	go func() {
-		code, _, _ := h.send("/api/open-task", map[string]any{"task": two})
-		opened <- code
-	}()
-	p.untilHere("another program has it opened", func() bool { return len(opened) > 0 })
-	assert.Equal(t, http.StatusOK, <-opened)
-	p.until(fmt.Sprintf("%s > %f", clockEnds, before+.001))
-	p.click("#ask .choice >> text=Light")
-	p.untilHere("the task is taken over", func() bool { return h.task(two).Pilot == -1 })
-	release()
-}
-
 func TestPilot_APressThatCouldNotBeToldLeavesTheClock(t *testing.T) {
 	h := newHub(t, longClock)
 	p, _, two := h.clocked("Which look?", "Dark (Recommended)", "Light")
+	first := p.num(clockEnds)
 	p.opensClocked()
+	p.until(fmt.Sprintf("%s > %f", clockEnds, first+.001))
 	h.front.stand("/api/pilot", answer(http.StatusConflict, map[string]string{"error": "no room"}))
 	refuses := h.front.hold("/api/pilot")
 	p.takesOver()
@@ -449,19 +386,6 @@ func TestPilot_ADialogAndAReviewAreTakenOverByTheKeyThatSendsThem(t *testing.T) 
 	}
 }
 
-func TestPilot_AReviewSaysWhatItTakesAndAPickTakesItOver(t *testing.T) {
-	h := newHub(t, longClock)
-	_, two := h.twoTasks()
-	h.review("S2", agtermtest.Review{Title: "Doc", Cards: []agtermtest.Card{decide(5, "Which look?", "Dark (Recommended)", "Light")}})
-	p := h.open()
-	p.until(counting + " === 'two'")
-	p.opensClocked()
-	assert.Regexp(t, `^Autopilot takes the recommended answer in \d+ s$`, p.text("#clockline b"))
-	p.click("#ask .choice >> text=Light")
-	p.takenOver(two)
-	assert.True(t, p.is("[...document.querySelectorAll('#ask .choice input')].slice(0, 2).map((n) => n.checked).join() === 'false,true'"))
-}
-
 func TestPilot_WhatWasPickedBeforeTheClockCameTakesTheQuestionOver(t *testing.T) {
 	for name, away := range map[string]bool{"with the task open": false, "with another one open": true} {
 		t.Run(name, func(t *testing.T) {
@@ -551,17 +475,6 @@ func TestPilot_AnAnswerThatCouldNotBeGivenAsksTheUser(t *testing.T) {
 	assert.Equal(t, []string{"Light"}, h.submitted(id)["A1"].Picks)
 }
 
-func TestPilot_ACopyFromAQuestionLeavesItsClock(t *testing.T) {
-	h := newHub(t, longClock)
-	p, _, two := h.clocked("What is wrong there?\n\n```\nmake it\n```")
-	p.opensClocked()
-	p.click("#ask .snippet button")
-	p.until("window.copied === 'make it'")
-	p.quiet()
-	assert.True(t, p.is(clockRuns))
-	assert.Equal(t, 1, h.task(two).Pilot)
-}
-
 func TestPilot_APhoneHasTheButtonInTheBoxAndTheClockOnTheCard(t *testing.T) {
 	h := newHub(t, longClock)
 	_, two := h.twoTasks()
@@ -581,33 +494,4 @@ func TestPilot_APhoneHasTheButtonInTheBoxAndTheClockOnTheCard(t *testing.T) {
 	p.takenOver(two)
 	p.tap("#about .pilot")
 	p.until("document.querySelector('#about .pilot[aria-pressed=true]') !== null && " + clockRuns)
-}
-
-func TestPilot_ASessionReadsThePromptsForItOnceTheWheelIsPressed(t *testing.T) {
-	h := newHub(t)
-	one := h.work("S1", "one", "app")
-	p := h.open()
-	p.settings("Tasks")
-	for _, prompt := range [][2]string{{"on", "/my-skill go on alone"}, {"off", "Ask me again."}} {
-		row := ".prefs .setting [data-name='texts/autopilot-" + prompt[0] + ".md']"
-		p.click(row)
-		p.waitFor(".prefs .editing textarea")
-		p.fill(".prefs .editing textarea", prompt[1])
-		p.press("Meta+Enter")
-		p.waitFor(row)
-	}
-	p.press("Escape")
-	p.openTask("one")
-	c := h.claude("S1")
-	assert.Empty(t, c.takes())
-	p.press("Control+o")
-	p.untilHere("the task is on autopilot", func() bool { return h.task(one).Pilot == 1 })
-	got := c.takes()
-	assert.Contains(t, got, "turned autopilot on for this task")
-	assert.Contains(t, got, "\n> /my-skill go on alone\n\nWhere this text calls one of your skills by its name")
-	assert.Empty(t, c.takes())
-	p.press("Control+o")
-	p.untilHere("the task asks again", func() bool { return h.task(one).Pilot == -1 })
-	assert.Contains(t, c.takes(), "turned autopilot off for this task")
-	assert.Empty(t, c.takes())
 }

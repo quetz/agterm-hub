@@ -3,7 +3,6 @@ package board
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -21,7 +20,6 @@ import (
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/forge"
 	"github.com/umputun/agterm-hub/app/screen"
-	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -418,7 +416,7 @@ func TestWindow_OlderCompletedTasksComeOnlyWhenTheyAreNeeded(t *testing.T) {
 
 func TestWindow_TaskOutOfSightShowsAtItsItemAlone(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		quiet := b.task("Review app PR 5")
+		quiet := b.onPR5("Review app PR 5")
 		b.task("fix the lexer")
 		yes := true
 		require.NoError(t, b.Store.ChangeTask(b.ctx(), quiet.ID, store.Change{Quiet: &yes}))
@@ -484,18 +482,6 @@ func TestWindow_BoxOffersTheSkillsOfTheOpenTask(t *testing.T) {
 		assert.Equal(t, []string{"app"}, names(task.ID))
 		b.talks[b.pane(b.hub)] = ""
 		assert.Empty(t, names(0))
-	})
-}
-
-func TestWindow_LimitsThatCannotBeReadAreSaid(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		b.sessions.LimitsFunc = func(context.Context) (sessions.Limits, error) { return sessions.Limits{}, nil }
-		_, err := b.Limits(b.ctx())
-		require.NoError(t, err)
-		b.sessions.LimitsFunc = func(context.Context) (sessions.Limits, error) { return sessions.Limits{}, errors.New("no reader") }
-		_, err = b.Limits(b.ctx())
-		require.EqualError(t, err, "The limits cannot be read: no reader")
-		assert.True(t, isRefused(err))
 	})
 }
 

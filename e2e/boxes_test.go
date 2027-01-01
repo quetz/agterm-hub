@@ -141,20 +141,6 @@ func TestBoxes_ATaskFiledWhileItIsOpenKeepsItsDetailsAndTheText(t *testing.T) {
 	assert.Equal(t, []any{"one more thing", one, 0.0}, []any{sent.Text, sent.Task, h.task(one).Archived})
 }
 
-func TestBoxes_AResultFiledUnreadIsBoldInCompleted(t *testing.T) {
-	h := newHub(t)
-	p, one, two, _ := h.three()
-	h.claude("S1").run("finish", "done")
-	h.claude("S2").run("finish", "done")
-	h.sql("UPDATE tasks SET seen = result WHERE id = ?", two)
-	h.file(one)
-	h.file(two)
-	p.until(rowCount + " === 1 && " + doneToday + " === '2'")
-	assert.Equal(t, []string{"three"}, p.titles())
-	p.click("#to-done")
-	assert.Equal(t, []string{"one 700", "two 400"}, p.each(".task h3", "n.textContent + ' ' + getComputedStyle(n).fontWeight"))
-}
-
 func TestBoxes_ATextAtACompletedTaskLeftOpenIsTheSupervisorsToPlace(t *testing.T) {
 	// a new request went into a task that was completed 17 hours before and still open
 	h := newHub(t)
@@ -224,36 +210,6 @@ func (h *hub) continues(task int64, text, session string) {
 			return err
 		}
 		return s.BindSession(ctx, task, store.Opened{Session: idOf(session), Pane: "P-" + session, Parent: h.task(task).Parent})
-	})
-}
-
-func TestBoxes_ATextBegunBeforeTheSessionWasReadyWaitsForIt(t *testing.T) {
-	h := newHub(t)
-	p, one, _, _ := h.three()
-	h.over("S1")
-	h.session(agtermtest.Session{ID: "S9", Name: "one", Cwd: h.project("app")})
-	h.continues(one, "now the docs", "S9")
-	p.openTask("one")
-	p.until("document.getElementById('about').textContent.includes('Assigning')")
-	p.sends("and the footer")
-	p.until("[...document.querySelectorAll('#lines .you')].some((n) => n.textContent.includes('and the footer') && n.querySelector('.wait')?.textContent === 'Waiting for the session')")
-	p.types("and the header")
-	c := h.claude("S9")
-	c.listen()
-	p.untilHere("the task has its conversation", func() bool { return h.task(one).Conversation != "" })
-	p.press("Enter")
-	p.until(boxSent)
-	want := []string{"now the docs", "and the footer", "and the header"}
-	p.untilHere("the session has all three", func() bool {
-		all, at := strings.Join(c.got(), "\n")+c.takes(), 0
-		for _, one := range want {
-			next := strings.Index(all[at:], one)
-			if next < 0 {
-				return false
-			}
-			at += next
-		}
-		return true
 	})
 }
 

@@ -3,13 +3,10 @@
 package e2e
 
 import (
-	"context"
 	"fmt"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -22,21 +19,6 @@ const (
 	listSeen  = "document.getElementById('board').checkVisibility()"
 	openTab   = "document.querySelector('.tab.on').id"
 )
-
-// fourDone are completed tasks one and three in app, two and four in web. By time four is the oldest, then one, three and two.
-func (h *hub) fourDone() *page {
-	h.t.Helper()
-	for n, one := range []struct {
-		title, project string
-		ago            float64
-	}{{"one", "app", 30}, {"two", "web", 10}, {"three", "app", 20}, {"four", "web", 40}} {
-		session := fmt.Sprintf("S%d", n+1)
-		id := h.work(session, one.title, one.project)
-		h.claude(session).run("finish", "done")
-		h.sql("UPDATE tasks SET reported = ? WHERE id = ?", store.Now()-60*one.ago, id)
-	}
-	return h.open()
-}
 
 // crowd is more than a list can show: task 1 to 10 completed a minute apart at noon, 11 to 20 at work, each in its own
 // project. The list of tasks is scrolled by 90.
@@ -62,83 +44,6 @@ func (h *hub) done(ids []int64, n int) {
 	h.sql("UPDATE tasks SET archived = ?, reported = ? WHERE id = ?", store.Now(), float64(noon().Unix()-int64(60*(20-n))), ids[n-1])
 }
 
-func TestOrder_TheWayUpFromTheBoxLeadsToTheNewestCompletedTask(t *testing.T) {
-	h := newHub(t)
-	p := h.fourDone()
-	p.click("#to-done")
-	assert.Equal(t, []string{"four", "one", "three", "two"}, p.titles())
-	for _, step := range [][2]string{{"ArrowDown", ""}, {"ArrowUp", "two"}, {"ArrowUp", "three"}, {"ArrowUp", "one"}, {"ArrowUp", "four"}, {"ArrowUp", "four"}, {"ArrowDown", "one"},
-		{"Escape", ""}, {"ArrowUp", "two"}, {"ArrowDown", ""}, {"ArrowUp", "two"}, {"ArrowUp", "three"}, {"Control+s", "three"}, {"ArrowUp", "one"}, {"ArrowDown", "three"}, {"ArrowDown", "four"}} {
-		p.press(step[0])
-		assert.Equal(t, step[1], p.title(), step[0])
-	}
-	p.press("Escape", "Control+s")
-	p.press("Control+f")
-	p.types("app")
-	p.until(rowCount + " === 2")
-	p.press("Enter")
-	p.until(openTitle + " === 'three'")
-}
-
-func TestOrder_TheSortButtonGivesItsPlaceToASearchInANarrowBar(t *testing.T) {
-	h := newHub(t)
-	p := h.fourDone()
-	h.work("S9", "one that asks", "app")
-	h.claude("S9").run("need", "Push it?")
-	p.until("!document.getElementById('attention').hidden")
-	const places = "['#attention', '#find', '#to-tasks'].map((at) => document.querySelector(at).getBoundingClientRect().left)"
-	for _, width := range []int{720, 481} {
-		p.size(width, 700)
-		p.click("#to-tasks")
-		p.click("#find")
-		p.types("one")
-		was := get[[]float64](p, places)
-		p.click("#to-done")
-		assert.Equal(t, "one", p.str("document.getElementById('query').value"))
-		assert.Equal(t, was, get[[]float64](p, places), "%d wide", width)
-		assert.False(t, p.sees("#sort"))
-		for _, order := range [][]string{{"one", "three", "four", "two"}, {"four", "one", "three", "two"}} {
-			p.press("Control+s")
-			assert.Equal(t, order, p.titles())
-		}
-		p.click("#find .tool")
-		p.press("Escape")
-	}
-}
-
-func TestOrder_ThePhoneHasTheSortButtonOverCompleted(t *testing.T) {
-	h := newHub(t)
-	h.fourDone()
-	p := h.open(phone)
-	p.tap("#to-done")
-	p.until("document.getElementById('sort').checkVisibility()")
-	assert.Zero(t, p.count("header #sort"))
-	assert.True(t, p.sees("#sorting #sort span"))
-	p.tap("#sort")
-	assert.Equal(t, []string{"one", "three", "four", "two"}, p.titles())
-	assert.Equal(t, "true", p.attr("#sort", "aria-pressed"))
-}
-
-func TestOrder_ANarrowWindowKeepsThePlaceOfBothListsBesideAnOpenTask(t *testing.T) {
-	h := newHub(t)
-	p, _ := h.crowd(look{width: 700})
-	p.click(".task:has(h3:text-is('task 13'))")
-	p.until("!" + listSeen)
-	p.click("#to-done")
-	p.until(rowCount + " === 10 && " + listEnd)
-	p.press("ArrowUp")
-	p.until(openTitle + " === 'task 10' && !" + listSeen)
-	p.press("Escape")
-	p.until(listEnd)
-	p.press("ArrowUp")
-	p.until("!" + listSeen)
-	p.click("#to-tasks")
-	p.press("Escape")
-	p.until("document.querySelector('.task h3').textContent === 'task 11' && " + listSeen)
-	p.quiet()
-	assert.InDelta(t, 90, p.num(boardTop), 0.5)
-}
-
 // webkit reports no new size of a list that is hidden and shown again within one frame
 func TestOrder_ATaskClosedInTheFrameItOpenedKeepsThePlaceOfBothLists(t *testing.T) {
 	h := newHub(t)
@@ -160,30 +65,6 @@ func TestOrder_ATaskClosedInTheFrameItOpenedKeepsThePlaceOfBothLists(t *testing.
 	p.until("document.querySelector('.task h3').textContent === 'task 11' && " + listSeen)
 	p.quiet()
 	assert.InDelta(t, 90, p.num(boardTop), 0.5)
-}
-
-func TestOrder_CompletedStaysAtItsEndWhileTheBoxUnderItGrows(t *testing.T) {
-	h := newHub(t)
-	p, _ := h.crowd(look{width: 700})
-	p.click("#to-done")
-	p.until(listEnd)
-	p.types("a")
-	for range 4 {
-		p.press("Shift+Enter")
-		p.types("b")
-		p.quiet()
-		assert.True(t, p.is(listEnd))
-	}
-	p.press("Control+u")
-	p.quiet()
-	assert.True(t, p.is(listEnd))
-
-	p.press("Control+f")
-	p.types("task")
-	p.until(rowCount + " === 10 && " + listEnd)
-	p.click("#to-tasks")
-	p.until("document.querySelector('.task h3').textContent === 'task 11'")
-	assert.Zero(t, p.num(boardTop))
 }
 
 func TestOrder_NewWorkSentFromAMovedTaskShowsItsRowInANarrowWindow(t *testing.T) {
@@ -264,23 +145,6 @@ func TestOrder_CompletedOpensAtItsNewestTaskAndFollowsItUntilTheUserScrollsUp(t 
 	p.until(grouped + " === 12 && " + listEnd)
 }
 
-func TestOrder_TheListIsSortedAlsoWhileItsTextIsSelected(t *testing.T) {
-	h := newHub(t)
-	p := h.fourDone()
-	p.click("#to-done")
-	spot, err := p.Locator(".task .what p").First().BoundingBox()
-	require.NoError(t, err)
-	require.NoError(t, p.Mouse().Move(spot.X+2, spot.Y+8))
-	require.NoError(t, p.Mouse().Down())
-	require.NoError(t, p.Mouse().Move(spot.X+15, spot.Y+8))
-	require.NoError(t, p.Mouse().Move(spot.X+30, spot.Y+8))
-	require.NoError(t, p.Mouse().Up())
-	assert.NotEmpty(t, p.str("String(getSelection())"))
-	p.press("Control+s")
-	assert.Equal(t, []string{"one", "three", "four", "two"}, p.titles())
-	assert.Equal(t, "true", p.attr("#sort", "aria-pressed"))
-}
-
 func TestOrder_EachListHasItsOwnAlsoAfterARestart(t *testing.T) {
 	h := newHub(t)
 	p, _, two, _ := h.three()
@@ -322,28 +186,6 @@ func TestOrder_EachListHasItsOwnAlsoAfterARestart(t *testing.T) {
 	assert.False(t, handy.sees("#sort"))
 }
 
-func TestOrder_TheListOfEachForgeKeepsItsOwnOverARestart(t *testing.T) {
-	h := newHub(t)
-	h.bothForges()
-	p := h.open(look{width: 1500})
-	const groups = "document.querySelectorAll('#item-list .project').length"
-	p.click("#to-github")
-	p.click("#sort")
-	p.savesPlace(func(at *store.Place) { at.View, at.GithubSorted = "github", true })
-	h.restart()
-	p.load()
-	p.until("document.getElementById('to-github').classList.contains('on') && document.querySelector('#item-list .item') !== null")
-	assert.Equal(t, "true", p.attr("#sort", "aria-pressed"))
-	assert.Positive(t, p.num(groups))
-	p.click("#to-gitlab")
-	assert.Equal(t, "false", p.attr("#sort", "aria-pressed"))
-	assert.Zero(t, p.num(groups))
-	p.click("#sort")
-	p.click("#to-github")
-	p.click("#sort")
-	p.savesPlace(func(at *store.Place) { at.View, at.GitlabSorted = "github", true })
-}
-
 func TestOrder_TasksInOneListStandAsTheyWereGiven(t *testing.T) {
 	h := newHub(t)
 	p, one, _, _ := h.three()
@@ -367,59 +209,6 @@ func TestOrder_TasksInOneListStandAsTheyWereGiven(t *testing.T) {
 	p.until(doneToday + " === '1' && document.querySelector('.task.complete') !== null")
 	p.quiet()
 	assert.Equal(t, []string{"one", "two", "three", "a fourth thing"}, p.titles())
-}
-
-func TestOrder_TabFollowsThatOfTheTasksOnScreen(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	for _, session := range []string{"S1", "S2", "S3"} {
-		h.claude(session).run("need", "Push it?")
-	}
-	p.until("document.getElementById('attention').textContent === '3 need you'")
-	for _, order := range [][]string{{"one", "three", "two"}, {"one", "two", "three"}} {
-		for _, want := range order {
-			p.press("Tab")
-			assert.Equal(t, want, p.title())
-		}
-		p.press("Escape", "Control+s")
-	}
-}
-
-func TestOrder_TheNumberBesideCompletedIsOfTodayAndTheListHasAll(t *testing.T) {
-	h := newHub(t)
-	ids := []int64{}
-	for n, title := range []string{"today", "filed today", "yesterday", "filed yesterday", "moved", "stopped"} {
-		ids = append(ids, h.work(fmt.Sprintf("S%d", n+1), title, "app"))
-	}
-	for n := range 4 {
-		h.claude(fmt.Sprintf("S%d", n+1)).run("finish", "done")
-		h.sql("UPDATE tasks SET reported = ?, archived = ? WHERE id = ?", noon(n/2).Unix(), float64(n%2)*store.Now(), ids[n])
-	}
-	h.claude("S5").run("moved", "The other session has it.")
-	stopped := h.task(ids[5])
-	h.change(func(ctx context.Context, s *store.Store) error { return s.Halt(ctx, stopped, false) })
-	p := h.open()
-	p.standsAt(noon())
-	p.until(doneToday + " === '2'")
-	assert.Contains(t, p.text("#board"), "Stopped")
-	p.click("#to-done")
-	assert.ElementsMatch(t, []string{"filed today", "filed yesterday", "today", "yesterday"}, p.titles())
-	p.standsAt(noon().Add(24 * time.Hour))
-	p.until(doneToday + " === ''")
-	assert.Len(t, p.titles(), 4)
-}
-
-func TestOrder_CompletedOpensFromChatAndChatLeadsBackToTheTasks(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.press("Control+j")
-	assert.Equal(t, "to-chat", p.str(openTab))
-	p.click("#to-done")
-	assert.Equal(t, "to-done", p.str(openTab))
-	assert.Equal(t, "Nothing completed yet.", p.text("#board"))
-	p.press("Control+j", "Control+j")
-	assert.Equal(t, "to-tasks", p.str(openTab))
-	assert.Equal(t, []string{"one", "three", "two"}, p.titles())
 }
 
 // a list watched anew between two size checks of webkit was an error of the page

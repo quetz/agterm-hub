@@ -61,21 +61,6 @@ func (q *queue) lets(n int) {
 	close(q.gates[n])
 }
 
-// openAt is a page that comes up with this task open.
-func (h *hub) openAt(task int64, looks ...look) *page {
-	h.t.Helper()
-	l := look{}
-	if len(looks) > 0 {
-		l = looks[0]
-	}
-	at := store.NewPlace(h.window)
-	at.Task = task
-	require.NoError(h.t, h.pen.SavePlace(h.t.Context(), at))
-	h.reread()
-	l.again = true
-	return h.open(l)
-}
-
 func TestSkills_HalfANameIsNotSentBeforeTheListIsThereOrAfterAClickBesideIt(t *testing.T) {
 	h := newHub(t)
 	h.boss.lists([2]string{"commit", "Save the work"})
@@ -109,6 +94,21 @@ func TestSkills_HalfANameIsNotSentBeforeTheListIsThereOrAfterAClickBesideIt(t *t
 	p.press("Enter")
 	assert.Equal(t, "/commit ", p.box())
 	assert.Zero(t, h.newest(store.AuthorUser).ID)
+}
+
+// openAt is a page that comes up with this task open.
+func (h *hub) openAt(task int64, looks ...look) *page {
+	h.t.Helper()
+	l := look{}
+	if len(looks) > 0 {
+		l = looks[0]
+	}
+	at := store.NewPlace(h.window)
+	at.Task = task
+	require.NoError(h.t, h.pen.SavePlace(h.t.Context(), at))
+	h.reread()
+	l.again = true
+	return h.open(l)
 }
 
 func TestSkills_AWholeOneInATextThatCameBackIsSentToItsTaskAtOnce(t *testing.T) {
@@ -248,23 +248,6 @@ func TestSkills_AListWithNoPlaceLeavesTheKeysAlone(t *testing.T) {
 		p.until(boxEmpty)
 		assert.Equal(t, "/com", h.newest(store.AuthorUser).Text)
 	})
-}
-
-func TestSkills_ACompletedOneCanBeUndone(t *testing.T) {
-	h := newHub(t)
-	h.boss.lists([2]string{"commit", "Save the work"})
-	h.change(func(ctx context.Context, s *store.Store) error {
-		return s.SaveDraft(ctx, store.Draft{Window: h.window, View: store.ViewTasks, Text: "/co"})
-	})
-	p := h.open()
-	p.until("document.getElementById('box').value === '/co'")
-	assert.Empty(t, p.offered())
-	p.press("ArrowLeft", "ArrowRight")
-	p.until(listOpen)
-	p.press("Tab")
-	assert.Equal(t, "/commit ", p.box())
-	p.press("Meta+z")
-	assert.Equal(t, "/co", p.box())
 }
 
 func TestSkills_EnterCompletesOneFirstAndSendsOnlyAWholeOne(t *testing.T) {

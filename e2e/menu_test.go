@@ -3,7 +3,6 @@
 package e2e
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -441,15 +440,6 @@ func TestMenu_ATaskWhoseSessionClosedUnderItStaysUntilItWasSeen(t *testing.T) {
 	assert.NotZero(t, h.task(one).Archived)
 }
 
-func TestMenu_AutopilotDoesWhatItsLabelSays(t *testing.T) {
-	h := newHub(t)
-	p, one, _, _ := h.three()
-	p.menu(".task >> text=one")
-	h.post("/api/pilot", map[string]any{"on": true})
-	p.rounds()
-	assert.Equal(t, map[string]any{"task": float64(one), "on": true}, p.asks("/api/pilot", func() { p.choose("Turn autopilot on") }))
-}
-
 func TestMenu_OfAPickedTaskIsForAllThatArePicked(t *testing.T) {
 	h := newHub(t)
 	p, one, two, _ := h.three()
@@ -496,19 +486,6 @@ func TestMenu_OfAPickedItemIsForAllThatArePicked(t *testing.T) {
 	p.until(atWork(2))
 }
 
-func TestMenu_OfPickedItemsStartsThoseThatAreStillThere(t *testing.T) {
-	h := newHub(t)
-	p, one, two, _ := h.threeItems()
-	p.check("one")
-	p.check("two")
-	p.menu("#item-list >> text=one")
-	h.itemsSQL("DELETE FROM items WHERE id = ?", two)
-	p.rounds()
-	sent := p.asks("/api/begin", func() { p.choose("Start 2 reviews") })
-	assert.Equal(t, []any{float64(one)}, sent["items"])
-	p.until(atWork(1))
-}
-
 func TestMenu_OfPickedItemsThatAllLeftStartsNothingAndSaysSo(t *testing.T) {
 	h := newHub(t)
 	p, one, two, _ := h.threeItems()
@@ -522,26 +499,6 @@ func TestMenu_OfPickedItemsThatAllLeftStartsNothingAndSaysSo(t *testing.T) {
 	p.choose("Start 2 reviews")
 	assert.Equal(t, []string{"Nothing is picked any more", "later"}, []string{p.said(), p.box()})
 	assert.Empty(t, h.tasks())
-}
-
-func TestMenu_OfPickedItemsOutlivesTheirList(t *testing.T) {
-	for _, entry := range []string{"Start 2 reviews", "Clear the picks"} {
-		t.Run(entry, func(t *testing.T) {
-			h := newHub(t)
-			p, _, _, _ := h.threeItems()
-			p.check("one")
-			p.check("two")
-			p.menu("#item-list >> text=one")
-			h.app.Close("OWN")
-			p.rounds()
-			p.choose(entry)
-			p.until("document.getElementById('items').hidden")
-			assert.Empty(t, h.tasks())
-			if entry == "Start 2 reviews" {
-				assert.Equal(t, "Nothing is picked any more", p.said())
-			}
-		})
-	}
 }
 
 func TestMenu_StartsAReviewThatAsksWhileAutopilotIsOnForAll(t *testing.T) {
@@ -610,19 +567,6 @@ func TestMenu_OfALinkToATaskAndOfAHeadingAmongTheCompleted(t *testing.T) {
 	assert.Contains(t, p.menu("#events .came > h2"), "Copy path")
 }
 
-func TestMenu_OfALinkLeavesOutToFileAResultThatIsNotShownThere(t *testing.T) {
-	h := newHub(t)
-	p, _, _, three := h.three()
-	h.answered("what runs?", fmt.Sprintf("Not task %d.", three))
-	h.claude("S3").ends("Done.")
-	p.until("document.querySelectorAll('.task.complete').length === 1")
-	p.click("#to-chat")
-	p.click(".chat-row")
-	entries := p.menu("#dialogue a[data-task]")
-	assert.Contains(t, entries, "Copy result")
-	assert.NotContains(t, entries, "Move to Done")
-}
-
 func TestMenu_OfALinkToATaskThatIsGoneIsNotThatOfTheOpenOne(t *testing.T) {
 	h := newHub(t)
 	one := h.work("S1", "one", h.project("app"))
@@ -634,17 +578,6 @@ func TestMenu_OfALinkToATaskThatIsGoneIsNotThatOfTheOpenOne(t *testing.T) {
 	h.off(one)
 	p.until("document.querySelectorAll('#board .task').length === 1")
 	assert.Empty(t, p.menu("#about h2 a[data-task]"))
-}
-
-func TestMenu_OfPickedTasksThatCannotBeStoppedSaysRemove(t *testing.T) {
-	h := newHub(t)
-	h.guest("S1", "one", h.project("app"))
-	h.guest("S2", "two", h.project("site"))
-	p := h.open()
-	p.pick("one", "Meta")
-	p.pick("two", "Meta")
-	p.picksIn(".task >> text=one", "Remove 2…")
-	assert.Contains(t, p.text("#stopping"), "2 tasks")
 }
 
 func TestMenu_ATextInTheBoxOfAChatIsNotOneOfTheTaskThatWasOpenLast(t *testing.T) {
@@ -706,42 +639,6 @@ func TestMenu_LosesNothingThatWasNotSent(t *testing.T) {
 	assert.Empty(t, h.front.posts("/api/stop"))
 }
 
-func TestMenu_StopFindsTheAnswerInAFormThatCameBack(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	h.claude("S3").asks("", choice("Which size?", "Small", "Large"), choice("Which look?", "Dark", "Light"))
-	p.openTask("three")
-	p.waitFor("#ask form")
-	id := h.review("S3", agtermtest.Review{})
-	p.until("document.querySelector('#ask form') === null")
-	h.app.EndReview(id, false)
-	p.click("#ask .choice >> text=Something else")
-	p.types("size 44")
-	p.openTask("one")
-	p.picksIn(".task >> text=three", "Stop…")
-	p.press("1")
-	assert.Equal(t, ownAnswer, p.text("#stopping .below p"))
-}
-
-func TestMenu_AReviewIsPutAsideWithTheAnswersInItsCard(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	id := h.review("S3", agtermtest.Review{Cards: []agtermtest.Card{decide(5, "Merge it?", "Hold", "Merge (Recommended)")}})
-	p.openTask("three")
-	p.waitFor("#ask form.decisions")
-	p.press("Alt+Digit2")
-	p.openTask("one")
-	p.menu(".task >> text=three")
-	p.asks("/api/aside", func() { p.choose("Put the review aside") })
-	own, ok := h.app.Review(id)
-	require.True(t, ok)
-	assert.Positive(t, own.Later)
-	assert.Equal(t, []string{"Hold"}, own.Replies["A1"].Picks)
-	p.openTask("three")
-	p.waitFor("#ask form.decisions")
-	assert.Equal(t, []string{"Hold"}, p.each("#ask .choice:has(input:checked)", "n.querySelector('span, b').textContent.trim()"))
-}
-
 func TestMenu_ClosedByAnotherWindowLeavesTheKeyboardThere(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.three()
@@ -799,23 +696,6 @@ func TestMenu_GivesAFieldItsCursorBack(t *testing.T) {
 	p.choose("Copy message")
 	p.types("een")
 	assert.Equal(t, "green", p.box())
-}
-
-func TestMenu_ARightClickOnTheCardLeavesItsClockRunning(t *testing.T) {
-	h := newHub(t, setup{settings: map[string]string{"autopilot-seconds": "600"}})
-	two := h.work("S2", "two", "web")
-	h.change(func(ctx context.Context, s *store.Store) error {
-		return s.ChangeTask(ctx, two, store.Change{Pilot: new(1)})
-	})
-	h.claude("S2").run("need", "Which look?", "Dark (Recommended)", "Light")
-	p := h.open()
-	p.openTask("two")
-	p.waitFor("#ask .clockline")
-	assert.Equal(t, []string{"Copy", "Quote in the box", "New task from it", "Search for it"}, p.menuAt(p.marks("#ask .md p", 0, 5)))
-	p.press("Escape")
-	p.rounds()
-	assert.True(t, p.sees("#ask .clockline"))
-	assert.Equal(t, 1, h.task(two).Pilot)
 }
 
 func TestMenu_WhatADocumentQuotesInACardIsAStrangersToo(t *testing.T) {

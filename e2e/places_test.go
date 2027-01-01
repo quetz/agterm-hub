@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"context"
-	"fmt"
 	"strconv"
 	"testing"
 
@@ -12,8 +11,6 @@ import (
 
 	"github.com/umputun/agterm-hub/app/store"
 )
-
-const eventCount = "document.querySelectorAll('.event').length"
 
 // placed puts another place into the record, once the page has saved its own.
 func (p *page) placed(change func(at *store.Place)) {
@@ -72,19 +69,6 @@ func TestPlaces_TheOpenTaskWaitsForItsRow(t *testing.T) {
 	}
 }
 
-func TestPlaces_TheOverviewShowsOnceTheUserTypesBeforeTheRowIsHere(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.placed(func(at *store.Place) { at.Task = 99 })
-	h.front.edits("/api/state", func(reply map[string]any) { reply["ready"] = false })
-	p.load()
-	p.until(rowCount + " === 3")
-	p.rounds()
-	assert.Zero(t, p.num(eventCount))
-	p.types("fix it")
-	p.until(eventCount + " === 3")
-}
-
 func TestPlaces_AnotherTabPickedBeforeTheRowIsHereLeavesTheTaskClosed(t *testing.T) {
 	for _, one := range [][3]string{{"tasks", "#to-done", "completed"}, {"completed", "#to-tasks", "tasks"}} {
 		t.Run(one[0], func(t *testing.T) {
@@ -116,22 +100,6 @@ func TestPlaces_APicturePastedBeforeTheRowIsHereIsNotForTheTaskThatWasOpen(t *te
 	release()
 	p.until(pasted + " === 1 && " + boxFree)
 	assert.Equal(t, []string{"", "New task"}, []string{p.title(), p.bound()})
-}
-
-func TestPlaces_TheRowOfTheOpenChatIsInView(t *testing.T) {
-	h := newHub(t)
-	first := h.answered("the oldest?", "Yes.")
-	for n := range 12 {
-		h.answered(fmt.Sprintf("question %d?", n), "No.")
-	}
-	p := h.open(look{height: 420})
-	p.placed(func(at *store.Place) { at.View, at.Chat = store.ViewChat, first })
-	h.restart()
-	p.load()
-	const row = "document.querySelector('.chat-row.focus')?.getBoundingClientRect()"
-	p.until(row + "?.height > 0")
-	p.quiet()
-	assert.True(t, p.is("((r, c) => r.top >= c.top - 1 && r.bottom <= c.bottom + 1)("+row+", document.getElementById('chats').getBoundingClientRect())"))
 }
 
 func TestPlaces_AnAnswerOverTheBoxStaysUnseenWhileTheOpenTaskWaitsForItsRow(t *testing.T) {

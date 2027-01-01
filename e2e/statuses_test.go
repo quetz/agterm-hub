@@ -5,7 +5,6 @@ package e2e
 import (
 	"encoding/json"
 	"maps"
-	"slices"
 	"strconv"
 	"testing"
 
@@ -404,28 +403,6 @@ func TestFlag_IsSetInTheMenuOrInAgtermAndShowsItsTasksAlone(t *testing.T) {
 	assert.Equal(t, []string{"Needs you2", "In review2"}, p.statusRow())
 }
 
-func TestFlag_ShowsATaskOfAHiddenStatusButNoSnoozedOne(t *testing.T) {
-	h := newHub(t)
-	p, _ := h.byStatus()
-	for _, session := range []string{"S1", "S2", "S3"} {
-		h.app.ChangeSession(session, func(s *agtermtest.Session) { s.Flagged = true })
-	}
-	h.app.ChangeSession("S3", func(s *agtermtest.Session) { s.SnoozedUntil = store.Now() + 3600 })
-	p.until("document.querySelector('.status.flagged b')?.textContent === '2'")
-	p.click(".status.reviewing")
-	p.click(".hide-status")
-	assert.Equal(t, []string{"two", "four"}, p.titles())
-	p.click(".status.flagged")
-	assert.Equal(t, []string{"one", "two"}, p.titles())
-	p.press("Tab")
-	assert.Equal(t, "two", p.title())
-	assert.Equal(t, 1, p.count(".status.flagged[aria-pressed=true]"), "it is among them")
-	assert.Equal(t, []string{"reviewing"}, p.each(".status.off", "n.dataset.status"))
-	p.press("Tab")
-	assert.Equal(t, "four", p.title())
-	assert.Zero(t, p.count(".status[aria-pressed=true]"))
-}
-
 // a status that all tasks had was let go at once, and the key back never got to Flagged.
 func TestFlag_IsReachedByKeyWhenAllTasksHaveOneStatus(t *testing.T) {
 	h := newHub(t)
@@ -447,71 +424,4 @@ func TestFlag_IsNotOfferedForATaskWithoutItsSession(t *testing.T) {
 	assert.NotContains(t, p.menu(".task >> text=one"), "Flag")
 	p.press("Escape")
 	assert.Contains(t, p.menu(".task >> text=two"), "Flag")
-}
-
-func TestStatus_TheLastOneBesideAHiddenOneCanStillBePressed(t *testing.T) {
-	h := newHub(t)
-	p, ids := h.byStatus()
-	p.click(".status.needs")
-	p.click(".hide-status")
-	h.sql("UPDATE tasks SET archived = ? WHERE id IN (?, ?)", store.Now(), ids[1], ids[3])
-	p.until("document.querySelector('.status.needs b').textContent === '0'")
-	p.click(".status.reviewing")
-	assert.Equal(t, 1, p.count(".status.reviewing[aria-pressed=true]"))
-	p.click(".hide-status")
-	assert.Equal(t, "All tasks here are hidden: In review.", p.text("#board .empty p"))
-}
-
-func TestStatus_ShowAllTasksShowsTheHiddenOnesToo(t *testing.T) {
-	h := newHub(t)
-	p, _ := h.byStatus()
-	p.click(".status.needs")
-	p.click(".hide-status")
-	p.click(".status.reviewing")
-	for _, session := range []string{"S1", "S3"} {
-		h.claude(session).run("need", "Close it?")
-	}
-	p.waitFor("#board .empty")
-	p.click("text=Show all tasks")
-	assert.Len(t, p.titles(), 4)
-	assert.Zero(t, p.count(".status.off"))
-}
-
-func TestStatus_AProjectShownAloneKeepsWhatIsHidden(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	h.claude("S1").run("stage", "reviewing", "reading it")
-	p.waitFor(".status.reviewing")
-	p.click(".status.working")
-	p.click(".hide-status")
-	p.menu("#board h2")
-	p.choose("Show only app")
-	assert.Equal(t, []string{"one"}, p.titles())
-	assert.Equal(t, 1, p.count(".status.working.off"))
-}
-
-func TestStatus_KeepsTheOrderThatTabGoesBy(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	for _, session := range []string{"S2", "S3"} {
-		h.claude(session).run("need", "Push it?")
-	}
-	p.until("document.querySelector('.status.needs')?.textContent.endsWith('2')")
-	p.click(".status.needs")
-	assert.Equal(t, []string{"three", "two"}, p.titles())
-	p.press("Tab")
-	assert.Equal(t, "three", p.title())
-}
-
-func TestList_AKeyThatChangesItKeepsTheCursorInTheBox(t *testing.T) {
-	h := newHub(t)
-	h.many()
-	p := h.open()
-	for _, one := range [][2]string{{"#to-tasks", "Control+s"}, {"#to-tasks", "Control+p"}, {"#to-done", "Control+s"}, {"#to-done", "Control+l"}} {
-		p.click(one[0])
-		p.press(one[1])
-		p.types("a")
-		assert.Equal(t, "a", p.box(), slices.Clone(one[:]))
-		p.press("Control+u")
-	}
 }

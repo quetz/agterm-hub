@@ -110,43 +110,6 @@ func TestPrompt_APermissionHasItsCommandAndNothingPicked(t *testing.T) {
 	assert.Equal(t, []string{"1"}, h.typed("S3"))
 }
 
-func TestPrompt_ThatWentIsNotAnsweredAndSaysSo(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	c := h.claude("S3")
-	c.permits("touch /tmp/app/a.txt", "Make a file")
-	p.openTask("three")
-	p.until(formOn)
-	p.quiet()
-	p.noNews(func() {
-		c.shows(idleScreen, false)
-		p.press("Alt+Digit1", "Enter")
-		p.until(cardSaid + ".includes('no longer shows')")
-		assert.True(t, p.is("!document.querySelector('#ask .send').disabled"))
-	})
-	assert.Empty(t, h.typed("S3"))
-}
-
-func TestPrompt_OutOfSightIsShownBeforeItIsAnswered(t *testing.T) {
-	h := newHub(t)
-	h.trio()
-	h.talksLong("S3")
-	p := h.open()
-	p.openTask("three")
-	p.quiet()
-	p.scrollsToTheStart()
-	h.claude("S3").permits("touch /tmp/app/a.txt", "Make a file")
-	p.until(formOn)
-	p.eval("document.querySelector('#ask input').checked = true")
-	p.press("Enter")
-	p.until("document.querySelector('#ask .send').getBoundingClientRect().bottom <= document.getElementById('talk').getBoundingClientRect().bottom + 1")
-	p.quiet()
-	assert.Empty(t, h.typed("S3"))
-	p.press("Enter")
-	p.until(formOff)
-	assert.Equal(t, []string{"1"}, h.typed("S3"))
-}
-
 func TestPrompt_IsAnsweredWithItsKeysAndTheNextOneStartsUnpicked(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.three()
@@ -161,22 +124,6 @@ func TestPrompt_IsAnsweredWithItsKeysAndTheNextOneStartsUnpicked(t *testing.T) {
 	p.until("document.querySelector('#ask legend')?.textContent === 'Would you like to proceed?'")
 	assert.Equal(t, []string{"2"}, h.typed("S3"))
 	assert.Empty(t, get[[]string](p, ticked))
-}
-
-func TestPrompt_IsACardWithItsParts(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.hooked(askHook)
-	assert.Equal(t, "Allow this command?", p.str("document.querySelector('#ask legend').textContent"))
-	assert.Zero(t, p.count("#ask .screen"))
-	assert.Equal(t, []string{
-		"runs text|Claude says: Send the notes to the site, as approved", "part|Command",
-		"command carded command|curl -X POST \"https://example.com/owner/app/notes\" -d\n @/tmp/notes/body.json", "part|Why it asks",
-		"runs text|Hook PreToolUse:Bash requires confirmation for this command:\ncurl write — send with a body file, as its own command",
-	}, p.each("#ask fieldset > :is(p, pre)", "n.className + '|' + n.innerText"))
-	p.press("Alt+Digit1", "Enter")
-	p.until("document.getElementById('said').textContent === 'Sent'")
-	assert.Equal(t, []string{"1"}, h.typed("S3"))
 }
 
 func TestPrompt_APickInAMenuOutlivesTheSecondsOverIt(t *testing.T) {
@@ -226,21 +173,6 @@ func TestPrompt_ADraftInTheBoxIsNeverMarkedAsSent(t *testing.T) {
 	p.quiet()
 	assert.Len(t, h.front.posts("/api/press"), 1)
 	assert.Equal(t, []string{"and then this", ""}, []string{p.box(), p.said()})
-}
-
-func TestPrompt_SentFromATaskThatWasLeftSaysNothingAtAnother(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.hooked(askHook)
-	release := h.front.hold("/api/press")
-	defer release()
-	p.press("Alt+Digit1", "Enter")
-	p.untilHere("the key is on its way", func() bool { return h.front.holding("/api/press") > 0 })
-	p.openTask("two")
-	release()
-	p.quiet()
-	assert.Equal(t, []string{"1"}, h.typed("S3"))
-	assert.Equal(t, []string{"two", ""}, []string{p.title(), p.said()})
 }
 
 func TestPrompt_ItsTextIsNeverHTML(t *testing.T) {

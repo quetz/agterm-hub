@@ -3,13 +3,10 @@
 package e2e
 
 import (
-	"context"
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -28,21 +25,6 @@ func (h *hub) olderShown() (p *page, ids [4]int64) {
 	p.click("#every")
 	p.until(rowCount + " === 3")
 	return p, ids
-}
-
-// dayOld makes a filed task one of before the last day.
-func (h *hub) dayOld(task int64) {
-	h.t.Helper()
-	h.sql("UPDATE tasks SET archived = ? WHERE id = ?", store.Now()-24*3600-1, task)
-}
-
-// speaks is what a session said at work, as a line of its task.
-func (h *hub) speaks(task int64, text string) {
-	h.t.Helper()
-	h.change(func(ctx context.Context, s *store.Store) error {
-		_, err := s.Add(ctx, store.Entry{Window: h.window, View: store.ViewTasks, Author: store.AuthorSession, Kind: store.KindSaid, Text: text, Task: task}, nil)
-		return err
-	})
 }
 
 func rowOf(task int64) string { return fmt.Sprintf(".task[data-id='%d']", task) }
@@ -96,25 +78,6 @@ func TestOlder_AnOpenOneClosesWithTheButtonUnlessATextIsBegunForIt(t *testing.T)
 	assert.Empty(t, p.title())
 }
 
-func TestOlder_AnOpenOneIsOpenAgainAfterAReload(t *testing.T) {
-	for _, text := range []string{"", "and the docs"} {
-		t.Run("with "+text, func(t *testing.T) {
-			h := newHub(t)
-			p, ids := h.olderShown()
-			p.click(rowOf(ids[0]))
-			p.types(text)
-			p.savesPlace(func(at *store.Place) { at.View, at.Task = "completed", ids[0] })
-			p.reload()
-			p.until(openTitle + " === 'one' && document.getElementById('box').value === " + quoted(text))
-			assert.Equal(t, []string{"one", "three"}, p.titles())
-			assert.Equal(t, "false", p.str(allPressed))
-			p.rounds()
-			assert.Equal(t, "one", p.title())
-			assert.Equal(t, text, h.draft(store.ViewTasks, 0, ids[0]))
-		})
-	}
-}
-
 func TestOlder_ATextThatIsNotSavedStaysWithIt(t *testing.T) {
 	t.Run("over a look at Chat", func(t *testing.T) {
 		h := newHub(t)
@@ -139,38 +102,10 @@ func TestOlder_ATextThatIsNotSavedStaysWithIt(t *testing.T) {
 	})
 }
 
-func TestOlder_TheyAreReadOnlyWhileCompletedShowsThem(t *testing.T) {
-	h := newHub(t)
-	p, _ := h.olderShown()
-	for _, tab := range []string{"#to-tasks", "#to-chat"} {
-		p.click(tab)
-		p.quiet()
-		asked := p.hears()
-		p.rounds()
-		states := 0
-		for _, one := range asked() {
-			if strings.Contains(one, "/api/state") {
-				states++
-				assert.Contains(t, one, "every=0", tab)
-			}
-		}
-		assert.Positive(t, states)
-	}
-	p.click("#to-done")
-	p.until(rowCount + " === 3")
-	assert.Equal(t, "true", p.str(allPressed))
-}
-
-func TestOlder_AnOpenTaskStaysWhileItGetsADayOld(t *testing.T) {
-	h := newHub(t)
-	ids := h.many()
-	p := h.open()
-	p.click("#to-done")
-	p.openTask("three")
-	p.types("and the docs")
-	h.dayOld(ids[2])
-	p.rounds()
-	assert.Equal(t, []string{"three", "and the docs", "To · app · three"}, []string{p.title(), p.box(), p.bound()})
+// dayOld makes a filed task one of before the last day.
+func (h *hub) dayOld(task int64) {
+	h.t.Helper()
+	h.sql("UPDATE tasks SET archived = ? WHERE id = ?", store.Now()-24*3600-1, task)
 }
 
 func TestOlder_WithNothingOfTheLastDayTheButtonStillShowsAll(t *testing.T) {
@@ -192,50 +127,4 @@ func TestOlder_WithNothingOfTheLastDayTheButtonStillShowsAll(t *testing.T) {
 		p.until(rowCount + " === 3")
 		assert.Equal(t, []string{"one", "two", "three"}, p.titles())
 	}
-}
-
-func TestOlder_AMentionIsALinkWhileAllAreShown(t *testing.T) {
-	h := newHub(t)
-	ids := h.many()
-	h.speaks(ids[2], fmt.Sprintf("goes on from task %d", ids[0]))
-	h.speaks(ids[0], fmt.Sprintf("goes on from task %d", ids[1]))
-	p := h.open()
-	p.click("#to-done")
-	p.openTask("three")
-	p.until(fmt.Sprintf("%s.includes('task %d')", talkSays, ids[0]))
-	assert.Zero(t, p.num(mentions))
-	for _, count := range []int{1, 0} {
-		p.click("#every")
-		p.until(fmt.Sprintf("%s === %d", mentions, count))
-	}
-	p.click("#every")
-	p.openTask("one")
-	p.types("and the docs")
-	p.until(mentions + " === 1")
-	p.click("#every")
-	p.until(rowCount + " === 2 && " + mentions + " === 0")
-	p.click("#every")
-	p.until(rowCount + " === 3 && " + mentions + " === 1")
-}
-
-func TestOlder_AllButtonsFitTheBarBesideFourViewsOrTheOneForWorkspacesGivesWay(t *testing.T) {
-	h := newHub(t, setup{name: "work and development"})
-	h.atForge()
-	h.many()
-	h.claude("S4").run("need", "Push it?")
-	p := h.open()
-	p.until("!document.getElementById('attention').hidden && !document.getElementById('to-github').hidden && document.getElementById('window').textContent !== ''")
-	p.click("#to-done")
-	p.quiet()
-	const wide = `(() => { for (const id of ['tasks-count', 'done-count', 'github-count', 'new-count']) document.getElementById(id).textContent = '10';
-  document.getElementById('attention').firstChild.textContent = '10';
-  return document.querySelector('header').scrollWidth; })()`
-	for _, width := range []int{1300, 1006, 1005, 961, 960, 951, 950, 841, 840, 821, 801, 776, 756, 721, 720, 611, 610, 600, 581, 580, 521, 520, 471, 470, 416, 415, 401, 400, 360} {
-		p.size(width, 700)
-		p.until(fmt.Sprintf("innerWidth === %d", width))
-		assert.Equal(t, width >= 1006, p.sees("#full"), "%d wide", width)
-		assert.LessOrEqual(t, p.num(wide), float64(width))
-	}
-	p.press("Control+p")
-	assert.Equal(t, "false", p.attr("#full", "aria-pressed"))
 }

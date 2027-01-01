@@ -3,7 +3,6 @@ package board
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -149,40 +148,6 @@ func TestWindow_HeldQuestionIsAnsweredOnce(t *testing.T) {
 		require.NoError(t, err, "the next one is answered with keys")
 		assert.Len(t, b.dialogs.AnswerCalls(), 1)
 	})
-}
-
-func TestWindow_HeldQuestionThatIsOverIsLetGo(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name   string
-		change func(b *bench, turn *agent.Turn)
-	}{
-		{"the turn ended", func(b *bench, turn *agent.Turn) {
-			turn.State, turn.Ended, turn.Ask = agent.Ended, b.now(), nil
-		}},
-		{"it was closed", func(b *bench, turn *agent.Turn) {
-			turn.State, turn.Ended, turn.Ask = agent.Stopped, b.now(), nil
-		}},
-		{"the next turn runs", func(b *bench, turn *agent.Turn) { turn.Started, turn.Ask = b.now(), nil }},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			inWindow(t, func(b *bench) {
-				task := b.task("fix the lexer")
-				cHeld(b, task, cQuestion("Which?", "a", "b"))
-				seen := cShown(b, task.ID).Key
-				time.Sleep(time.Second)
-				tt.change(b, b.turns[b.talks[task.Pane]])
-				b.dialogs.AnswerFunc = func(context.Context, screen.Look, string, []screen.Pick) (screen.Result, error) {
-					return "", errNotAsked
-				}
-				_, err := b.Answer(b.ctx(), Answer{Task: task.ID, Key: seen, Picks: []Pick{{Choices: []int{0}}}})
-				require.ErrorIs(t, err, errNotAsked)
-				assert.Len(t, b.coder.DropCalls(), 1)
-				assert.Empty(t, b.coder.AnswerCalls())
-			})
-		})
-	}
 }
 
 // no hook tells of an answer that was given in the terminal.

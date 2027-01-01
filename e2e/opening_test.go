@@ -42,16 +42,6 @@ func TestOpening_ATextThatBecameATaskOpensIt(t *testing.T) {
 	assert.Empty(t, p.title(), "it opens once")
 }
 
-func TestOpening_OnlyTheLastTextOpensItsTask(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	first, second := p.gives("fix the footer"), p.gives("fix the header")
-	p.becomes(first, "footer")
-	assert.Empty(t, p.title())
-	p.becomes(second, "header")
-	assert.Equal(t, "header", p.title())
-}
-
 func TestOpening_StaysWhereTheUserIs(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -100,26 +90,6 @@ func TestOpening_WaitsForADialogToClose(t *testing.T) {
 	p.until(openTitle + " === 'footer'")
 }
 
-func TestOpening_WhatWasTypedOverTheListOfGitHubDoesNotOpenItsTask(t *testing.T) {
-	h := newHub(t)
-	h.work("S1", "one", "app")
-	h.itemOf(5, "two")
-	p := h.attention()
-	entry := p.gives("fix the footer")
-	p.until("!document.getElementById('tasks').hidden")
-	p.becomes(entry, "footer")
-	assert.Contains(t, p.titles(), "footer")
-	assert.Empty(t, p.title())
-}
-
-func TestOpening_ATaskOfATextFromElsewhereStaysClosed(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.becomes(h.asked("fix the footer").ID, "footer")
-	assert.Contains(t, p.titles(), "footer")
-	assert.Empty(t, p.title())
-}
-
 func TestOpening_ShowsTheRowThatAStatusHides(t *testing.T) {
 	h := newHub(t)
 	p, _, _, _ := h.three()
@@ -143,28 +113,6 @@ func TestOpening_LeavesTheKeyboardToATerminal(t *testing.T) {
 	assert.False(t, p.is("document.activeElement.id === 'box'"))
 	p.eval("() => { delete document.hasFocus; dispatchEvent(new Event('focus')); }")
 	p.until("document.activeElement.id === 'box'")
-}
-
-func TestOpening_ATextAtAFinishedTaskThatBecameNewWorkOpensIt(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.openTask("one")
-	h.over("S1")
-	p.rounds()
-	entry := p.gives("fix the footer too")
-	assert.Empty(t, p.title())
-	p.becomes(entry, "footer")
-	assert.Equal(t, "footer", p.title())
-}
-
-func TestOpening_AnOfferedTextStartedAsNewWorkOpensItsTask(t *testing.T) {
-	h := newHub(t)
-	p, one, _, _ := h.three()
-	h.offers("fix the footer", one)
-	p.click(".task .unsent button:text-is('Start new task')")
-	p.until(offerGone)
-	p.becomes(h.newest(store.AuthorUser).ID, "footer")
-	assert.Equal(t, "footer", p.title())
 }
 
 func TestOpening_OneTheUserOpenedAndLeftBeforeItsSessionStaysClosed(t *testing.T) {

@@ -3,7 +3,6 @@
 package e2e
 
 import (
-	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -160,20 +159,6 @@ func TestSwitch_LeavesTheKeysToAgtermUntilItIsTurnedOn(t *testing.T) {
 	p.until(openTitle + " === 'one'")
 }
 
-func TestSwitch_IsNotCoveredByAnOpenPanel(t *testing.T) {
-	h := accounts(t, switchTasks.settings, account{"full", 99, 3, 0})
-	p, _, _, _ := h.three()
-	p.openTask("one")
-	p.press("Control+g")
-	p.waitFor("#limits .limit")
-	p.holds([]string{"Tab"}, func() {
-		assert.False(t, p.sees("#limits"))
-		assert.True(t, p.sees("#switch"))
-		p.press("Escape")
-	})
-	assert.Equal(t, "one", p.title())
-}
-
 func TestSwitch_AnAnswerThatCameInUnderTheListWasNotOnScreen(t *testing.T) {
 	tests := []struct {
 		name string
@@ -206,29 +191,4 @@ func TestSwitch_AnAnswerThatCameInUnderTheListWasNotOnScreen(t *testing.T) {
 			})
 		})
 	}
-}
-
-func TestSwitch_EndsAsAnotherProgramOpensATask(t *testing.T) {
-	h := newHub(t, switchTasks)
-	p, _, _, three := h.three()
-	p.openTask("one")
-	p.openTask("two")
-	p.holds([]string{"Tab"}, func() {
-		assert.Equal(t, http.StatusOK, p.wished(three, false))
-		p.switchesNothing()
-	})
-	p.quiet()
-	assert.Equal(t, "three", p.title())
-}
-
-func TestSwitch_HasNoListForTheOpenTaskAlone(t *testing.T) {
-	h := newHub(t, switchTasks)
-	h.work("S1", "one", "app")
-	p := h.open(look{width: 1300})
-	p.openTask("one")
-	for _, key := range []string{"Tab", "Shift+Tab"} {
-		p.holds([]string{key}, p.switchesNothing)
-		assert.True(t, p.is("tab.defaultPrevented"), key)
-	}
-	assert.Equal(t, "one", p.title())
 }

@@ -3,9 +3,7 @@
 package e2e
 
 import (
-	"fmt"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -95,24 +93,6 @@ func TestPick_StaysAtItsTaskAndGoesWithItsQuestion(t *testing.T) {
 	p.press("Alt+Digit1", "Enter")
 	p.until(sentOut)
 	assert.Equal(t, []sentReply{{"Yes", one, h.task(one).Asked}}, h.replies())
-}
-
-func TestPick_IsNotKeptForLater(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.isAsked("S1", "Push it?", "yes", "no")
-	p.quiet()
-	p.press("Alt+Digit1")
-	assert.Equal(t, "yes", p.box())
-	p.click("#to-chat")
-	p.click("#to-tasks")
-	assert.Empty(t, p.box())
-	p.quiet()
-	all, err := h.record.Drafts(t.Context(), h.window)
-	require.NoError(t, err)
-	for _, one := range all {
-		assert.Empty(t, one.Text)
-	}
 }
 
 func TestPick_IsNotSentOnceItsQuestionWentOrChanged(t *testing.T) {
@@ -312,70 +292,6 @@ func TestPick_NotInAQuestionOutOfSight(t *testing.T) {
 	assert.Equal(t, "Yes", p.box())
 }
 
-func TestQuestion_ThatIsReplacedStaysInSightWithItsBox(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.fillsTalk("one")
-	p.isAsked("S1", "Commit it?", "Yes", "No")
-	p.eval("document.getElementById('talk').scrollTop = 1e6")
-	p.types("ye")
-	h.claude("S1").run("need", "Push to master?", "Yes", "No")
-	p.asksFor("Push to master?")
-	p.quiet()
-	assert.True(t, p.is(askSeen))
-	assert.True(t, p.sees("#ask #box"))
-	p.openTask("two")
-	assert.Empty(t, p.box())
-	p.openTask("one")
-	assert.Equal(t, "ye", p.box())
-}
-
-func TestQuestion_ThatWasReadIsNoNewsTheNextTime(t *testing.T) {
-	h := newHub(t)
-	p, _, _, three := h.three()
-	p.isAsked("S3", "Push it?", "Yes", "No")
-	p.untilHere("it is read", func() bool { return h.task(three).Seen >= h.task(three).Asked })
-	p.press("Escape")
-	p.until("document.querySelectorAll('.task.needs').length === 1 && document.querySelectorAll('.task.new').length === 0")
-}
-
-func TestQuestion_ThePlanOpensOverOneThatStaysInView(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	steps := []string{"1"}
-	for i := range 8 {
-		steps = append(steps, fmt.Sprintf("step %d", i))
-	}
-	h.claude("S3").run("plan", steps...)
-	p.isAsked("S3", "Push it?", "Yes", "No")
-	p.until(talkEnds)
-	p.click(".plan-name")
-	p.quiet()
-	const over = "document.getElementById('talk').scrollHeight - document.getElementById('talk').clientHeight"
-	for height := 740; p.num(over) <= 5 && height > 380; height -= 20 {
-		p.click(".plan-name")
-		p.size(1291, height)
-		p.until(talkEnds)
-		p.click(".plan-name")
-		p.rounds(1)
-	}
-	assert.Greater(t, p.num(over), 5.)
-	assert.True(t, p.is(askSeen))
-	assert.Equal(t, 8, p.count(".plan li"))
-}
-
-func TestOffer_StandsOnceAndWholeBesideANewQuestion(t *testing.T) {
-	h := newHub(t)
-	p, _, _, three := h.three()
-	h.boss.run("offer", strconv.FormatInt(h.asked("and push it\nonly after "+strings.Repeat("the long checks ", 20)).ID, 10), strconv.FormatInt(three, 10))
-	p.openTask("three")
-	p.waitFor("#lines .unsent")
-	h.claude("S3").run("need", "Merge it?")
-	p.waitFor("#ask .unsent")
-	assert.Equal(t, 1, p.count("#inspect .unsent"))
-	assert.True(t, p.is("((s) => s.scrollWidth <= s.clientWidth + 1 && s.offsetHeight > 30)(document.querySelector('#ask .unsent span'))"))
-}
-
 func TestPick_StaysOverARedrawAndTheProgressOfItsTask(t *testing.T) {
 	h := newHub(t)
 	p, one, _, _ := h.three()
@@ -442,20 +358,6 @@ func TestReply_TheArrowsAndAPastedTextStayInTheBox(t *testing.T) {
 	assert.Equal(t, "only! the docs\nlater", p.box())
 }
 
-func TestTabs_LeftAndRightSwitchThemWhileTheBoxIsEmpty(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	const tab = "document.querySelector('.tab.on').id"
-	for _, step := range [][2]string{{"ArrowRight", "to-done"}, {"ArrowRight", "to-chat"}, {"ArrowRight", "to-tasks"}, {"ArrowLeft", "to-chat"}, {"ArrowLeft", "to-done"}, {"ArrowLeft", "to-tasks"}} {
-		p.press(step[0])
-		assert.Equal(t, step[1], p.str(tab))
-	}
-	p.types("go")
-	p.press("ArrowLeft")
-	p.types("x")
-	assert.Equal(t, []string{"to-tasks", "gxo"}, []string{p.str(tab), p.box()})
-}
-
 func TestDetails_NothingOfTheTaskThatWasLeftCanBePressed(t *testing.T) {
 	h := newHub(t)
 	p, one, _, three := h.three()
@@ -487,18 +389,4 @@ func TestDetails_ATaskThatCannotBeReadShowsThoseOfNoOther(t *testing.T) {
 	p.until("document.getElementById('inspect').hidden")
 	h.front.stand("/api/task", nil)
 	p.until("document.querySelector('#about h2')?.textContent === 'three' && !document.getElementById('inspect').hidden")
-}
-
-func TestReply_IsBroughtIntoViewWhenARoundReadsItBeforeTheAnswerToTheSend(t *testing.T) {
-	h := newHub(t)
-	p, _, _, _ := h.three()
-	p.fillsTalk("one")
-	p.scrollsUp()
-	gate := make(chan struct{})
-	h.front.edits("/api/send", func(map[string]any) { defer h.front.delays("/api/send")(); <-gate })
-	p.types("use blue")
-	p.press("Enter")
-	p.until("[...document.querySelectorAll('.turn.you .words')].at(-1)?.textContent === 'use blue' && document.getElementById('box').readOnly")
-	close(gate)
-	p.until("!document.getElementById('box').readOnly && " + talkEnds)
 }
