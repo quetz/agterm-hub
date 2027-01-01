@@ -60,6 +60,10 @@ type talk struct {
 	worked float64            // the newest call that a subagent ended
 	went   map[string]float64 // the same for each subagent since then
 	ran    []ran
+	// when the Claude itself and a subagent last asked for a permission, also once that is over. A server that starts can have
+	// missed one, so these are not saved.
+	prompted, agentPrompted float64
+
 	halves map[string]half // of the events with two hooks, the one that came without the other
 	cut    float64         // Busy of the turn that was last found to be cut off
 	held   *held
@@ -224,6 +228,11 @@ func (p *pane) hides(agent string) float64 {
 
 // blocked says that a prompt of the Claude itself or of a subagent opened.
 func (p *pane) blocked(agent string, at, now float64) {
+	if agent == "" {
+		p.prompted = newest(p.prompted, at, now)
+	} else {
+		p.agentPrompted = newest(p.agentPrompted, at, now)
+	}
 	if before(at, p.hides(agent), now) {
 		return
 	}

@@ -226,6 +226,30 @@ func TestBroker_Status(t *testing.T) {
 	}
 }
 
+func TestBroker_PromptedIsKeptAfterThePromptIsOver(t *testing.T) {
+	now := store.Now() - 9
+	e := newEnv(t)
+	assert.Zero(t, e.Prompted("C1"))
+	e.tell(event(Prompt, now, nil))
+	e.tell(bash(Permission, now+1, "make", nil))
+	e.tell(bash(ToolFailed, now+2, "pwd", nil))
+	assert.InDelta(t, now+1, e.Prompted("C1"), 0.001)
+	assert.Zero(t, e.Prompted("C9"))
+
+	agent := fields{"agent_id": "a1"}
+	e.tell(bash(Permission, now+3, "ls", agent))
+	e.tell(bash(ToolFailed, now+4, "cat x", agent))
+	assert.Zero(t, e.Prompted("C1"), "the call that failed is not the one that asked")
+	e.tell(event(Stop, now+5, nil))
+	e.tell(event(Prompt, now+6, nil))
+	e.tell(bash(Permission, now+7, "make", nil))
+	assert.InDelta(t, now+7, e.Prompted("C1"), 0.001)
+
+	e.stop()
+	e.start()
+	assert.Zero(t, e.Prompted("C1"), "the next server can have missed one")
+}
+
 func TestBroker_AnotherConversationStartsFromNothing(t *testing.T) {
 	// regression: the last turn of the conversation before hid the first events of the new one
 	e := newEnv(t)
