@@ -31,6 +31,7 @@ const (
 	errNotInFront    = store.RefusedError("The page is not in front")
 	errNotReady      = store.RefusedError("The page is still starting")
 	errSessionClosed = store.RefusedError("Its session was closed")
+	errPanelThere    = store.RefusedError("A panel is open in its session, and agterm shows that only on the Mac it runs on")
 	errNoRevmux      = store.RefusedError("This revmux page is closed. It stops some minutes after its review ends")
 )
 
@@ -55,13 +56,22 @@ func (w *Window) OpenSession(ctx context.Context, task int64) error {
 	if err != nil {
 		return err
 	}
+	own := l.sessions[w.Hub.Session]
+	away := own != nil && own.LedElsewhere(left)
+	if _, open := s.OpenProgram(); open {
+		// agterm leaves what lies over a session out of a panel that shows it
+		if away {
+			return errPanelThere
+		}
+		return w.jump(ctx, task, s)
+	}
 	// the panel opens with the focus of the session, and without the pane that a hidden split leaves out
 	if err = w.focus(ctx, s, cmp.Or(w.dialogOf(task), left)); err != nil {
 		return err
 	}
 	err = w.Center.OpenView(ctx, agterm.Overlay{Shown: s.ID, TitleBar: true})
 	if refused, ok := errors.AsType[*agterm.RefusedError](err); ok {
-		if own := l.sessions[w.Hub.Session]; own != nil && own.LedElsewhere(left) {
+		if away {
 			return store.RefusedError("agterm cannot show it on this Mac: " + refused.Text)
 		}
 		log.Printf("[INFO] task %d opens in agterm, not over the page: %s", task, refused.Text)
@@ -96,7 +106,7 @@ func (w *Window) OpenFiles(ctx context.Context, task int64) error {
 }
 
 // Jump leaves the page for the task's session, with the review the user is to answer in front, else with the keyboard in
-// the pane that asks.
+// the pane that asks or has a panel open.
 func (w *Window) Jump(ctx context.Context, task int64) error {
 	w.busy.Lock()
 	defer w.busy.Unlock()
@@ -136,11 +146,15 @@ func (w *Window) jump(ctx context.Context, task int64, s *agterm.Session) error 
 	}
 	open, dialog := w.firstReview(ctx, s), w.dialogOf(task)
 	at := cmp.Or(dialog, left)
+	place, panel := s.OpenProgram()
 	if open != nil {
 		if dialog == "" {
 			at = open.Pane
 		}
-		w.showHome(ctx, s, open.ID, dialog != "" && open.Aside())
+		w.showHome(ctx, s, open.ID, (dialog != "" || panel) && open.Aside())
+	}
+	if panel && dialog == "" && (open == nil || open.Aside()) {
+		at = place
 	}
 	return w.focus(ctx, s, at)
 }
@@ -167,8 +181,8 @@ func (w *Window) selectSession(ctx context.Context, session string) error {
 	return nil
 }
 
-// showHome shows a review over its own session, or with under hides one that lies over a dialog there. The session is in
-// front already, so what fails is only logged: the review can have ended meanwhile.
+// showHome shows a review over its own session, or with under hides one that lies over a dialog or a panel there. The
+// session is in front already, so what fails is only logged: the review can have ended meanwhile.
 func (w *Window) showHome(ctx context.Context, s *agterm.Session, id string, under bool) {
 	at := slices.IndexFunc(s.Reviews, func(r agterm.OpenReview) bool { return r.ID == id })
 	if at < 0 {
@@ -184,6 +198,10 @@ func (w *Window) showHome(ctx context.Context, s *agterm.Session, id string, und
 		}
 	case !own.Hidden && !own.Waiting:
 		err = w.Agterm.HideOverlay(ctx, w.id, s.ID, own.Pane)
+		if place, open := s.OpenProgram(); err == nil && open && own.Pane == agterm.Whole {
+			// agterm hides what lies over the panes along with what lies over the session
+			err = w.Agterm.ShowOverlay(ctx, w.id, s.ID, place)
+		}
 	}
 	if err != nil {
 		log.Printf("[DEBUG] review %s is not shown at its session: %v", id, err)
