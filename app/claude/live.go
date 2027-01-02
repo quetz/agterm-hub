@@ -3,7 +3,6 @@ package claude
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"net"
 
 	log "github.com/go-pkgz/lgr"
@@ -30,10 +29,13 @@ type Words = hooks.Words
 // Call is what the process of a hook knows of its session and of the hub.
 type Call = hooks.Env
 
+// Streams are what the process of a hook reads and writes.
+type Streams = hooks.Streams
+
 // RunHook is the process of a hook from start to end and returns its exit code.
-func RunHook(ctx context.Context, socket string, stdin io.Reader, call Call, stdout, stderr io.Writer) int {
+func RunHook(ctx context.Context, socket string, call Call, std Streams) int {
 	call.Caller = Name
-	return hooks.Run(ctx, socket, stdin, call, stdout, stderr)
+	return hooks.Run(ctx, socket, call, std)
 }
 
 // Serve answers the process of a hook at the other end of a connection, and closes that.

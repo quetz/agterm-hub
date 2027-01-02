@@ -34,7 +34,7 @@ func TestRun_DoesNothingButForTheClaudeOfASession(t *testing.T) {
 	}
 	run := func(env Env) (int, string) {
 		var out, err bytes.Buffer
-		code := Run(t.Context(), e.socket, bytes.NewReader(event(ToolDone, 0, nil).Payload), env, &out, &err)
+		code := Run(t.Context(), e.socket, env, Streams{In: bytes.NewReader(event(ToolDone, 0, nil).Payload), Out: &out, Err: &err})
 		return code, out.String() + err.String()
 	}
 	for _, tt := range tests {
@@ -129,7 +129,7 @@ func TestClient_AClosedStderrEndsAWaiter(t *testing.T) {
 	require.NoError(t, err)
 	defer w.Close()
 	p := e.process(event(Wait, 0, fields{"hook_event_name": "Stop"}))
-	p.stderr = w
+	p.Err = w
 	p.begin(t.Context())
 	e.listens(true)
 	require.NoError(t, r.Close())
@@ -148,7 +148,7 @@ func TestClient_ATextThatClaudeDidNotGetIsNotDelivered(t *testing.T) {
 	for _, ev := range []Event{event(Wait, 0, fields{"hook_event_name": "Stop"}), event(ToolDone, 0, nil)} {
 		e.post(ev.Hook)
 		p := e.process(ev)
-		p.stdout, p.stderr = brokenPipe{}, brokenPipe{}
+		p.Out, p.Err = brokenPipe{}, brokenPipe{}
 		assert.Zero(t, p.begin(t.Context()).ends(t))
 		e.eventually(func() bool { return len(e.left()) > 0 })
 	}

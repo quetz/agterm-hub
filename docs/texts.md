@@ -21,7 +21,7 @@ every text but the two `summary-` and the three `judge-` ones:
 |---|---|
 | `{{.User}}` | the setting `user-name`, or “the user” |
 | `{{cap .User}}` | the same with a capital, for the start of a sentence |
-| `{{.Hub}}` | the path of the hub’s program, for a command |
+| `{{.Hub}}` | the hub’s program, ready for a command. Put no quotes around it: a path that needs them has them, and for another agent than Claude Code `--caller` and its name follow |
 | `{{.Typed}}` | the label on a text that was typed to a session |
 | `{{template "NAME" .}}` | another text of this list, by its name without `.md` |
 

@@ -11,9 +11,9 @@ import (
 	"github.com/jessevdk/go-flags"
 
 	"github.com/umputun/agterm-hub/app/board"
-	"github.com/umputun/agterm-hub/app/claude"
 	"github.com/umputun/agterm-hub/app/ctl"
 	"github.com/umputun/agterm-hub/app/store"
+	"github.com/umputun/agterm-hub/app/words"
 )
 
 // The commands of a request beside those of the sessions, which board.Commands lists.
@@ -23,7 +23,7 @@ const (
 	Add     = "add"     // puts a session on the page
 	Asks    = "asks"    // the question that is open in the calling session
 	// Usual is the agent of a command that names none
-	Usual   = claude.Name
+	Usual   = words.Usual
 	version = "version" // that of the server
 	stop    = "stop"    // ends the server
 	retire  = "retire"  // ends the server unless something is on its way there, and tells whether it does

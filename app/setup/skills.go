@@ -64,15 +64,11 @@ func foreign(path string) string {
 	return ""
 }
 
-// skill is the text of the skill, whose commands name the agent that reads it. That is "" for one that the hub knows by
-// nothing else, since it would refuse the name.
+// skill is the text of the skill, whose commands name the agent that reads it unless that is the usual one. It is "" for
+// one that the hub knows by nothing else, since it would refuse the name.
 func (s *Setup) skill(agent string) (string, error) {
-	hub := Quote(s.Program)
-	if agent != "" {
-		hub += " " + words.CallerFlag + " " + agent
-	}
 	var buf bytes.Buffer
-	if err := skillTemplate.Execute(&buf, struct{ Hub string }{hub}); err != nil {
+	if err := skillTemplate.Execute(&buf, struct{ Hub string }{words.Command(Quote(s.Program), agent)}); err != nil {
 		return "", fmt.Errorf("fill %s: %w", skillFile, err)
 	}
 	return buf.String(), nil

@@ -162,9 +162,10 @@ func (b *bench) anAgent(name string, talks map[string]string) *agentmocks.AgentM
 	}
 	return &agentmocks.AgentMock{
 		NameFunc:         func() string { return name },
-		RunsFunc:         func(program string) bool { return program == name },
+		RunsFunc:         func(args []string) bool { return args[0] == name },
 		InteractiveFunc:  func(entrypoint string) bool { return entrypoint == seen },
 		AddPromptFunc:    func(agent.Role) string { return "" },
+		AsksTrustFunc:    func(string) bool { return false },
 		SkillUseFunc:     func(string) (string, bool) { return "", false },
 		TurnFunc:         b.turnOf,
 		SkillsFunc:       b.skillsOf,
@@ -185,9 +186,9 @@ func (b *bench) anAgent(name string, talks map[string]string) *agentmocks.AgentM
 func (b *bench) stub() {
 	b.coder = b.anAgent("claude", b.talks)
 	b.coder.RecordFunc = func(conversation string) string { return "/logs/" + conversation + ".jsonl" }
-	b.coder.RunsFunc = func(program string) bool {
-		return program == config.ProgramOf(b.set.SupervisorCommand) && program != "" || program == "claude" ||
-			slices.ContainsFunc(b.set.Accounts(""), func(a config.Account) bool { return a.Name == program })
+	b.coder.RunsFunc = func(args []string) bool {
+		return config.Fits(b.set.SupervisorCommand, args, b.Home) > 0 || config.Program(args) == "claude" ||
+			slices.ContainsFunc(b.set.Accounts(""), func(a config.Account) bool { return config.Fits(a.Line, args, b.Home) > 0 })
 	}
 	b.robot = b.anAgent("robot", b.robots)
 	b.dialogs = &mocks.DialogsMock{

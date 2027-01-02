@@ -13,7 +13,7 @@ import (
 func named(name, pane string) *mocks.AgentMock {
 	return &mocks.AgentMock{
 		NameFunc: func() string { return name },
-		RunsFunc: func(program string) bool { return program == name || program == "wrapper" },
+		RunsFunc: func(args []string) bool { return args[0] == name || args[0] == "wrapper" },
 		ConversationFunc: func(id string) string {
 			if id == pane {
 				return "of " + name
@@ -32,10 +32,10 @@ func TestRegistry_FindsAnAgent(t *testing.T) {
 	require.ErrorIs(t, err, agent.ErrUnknown)
 	require.EqualError(t, err, `no such agent: "three"`)
 
-	assert.Same(t, two, r.Running("two"))
-	assert.Same(t, one, r.Running("wrapper"), "the first one counts")
-	assert.Nil(t, r.Running("three"))
-	assert.Nil(t, r.Running(""))
+	assert.Same(t, two, r.Running([]string{"two", "x"}))
+	assert.Same(t, one, r.Running([]string{"wrapper"}), "the first one counts")
+	assert.Nil(t, r.Running([]string{"three"}))
+	assert.Nil(t, r.Running(nil))
 
 	in, conversation := r.In("P2")
 	assert.Same(t, two, in)
@@ -49,12 +49,13 @@ func TestRegistry_AnAgentThatIsGoneHoldsUpNothing(t *testing.T) {
 	for _, r := range []*agent.Registry{nil, agent.NewRegistry(named("one", "P1"))} {
 		a := r.Of("three")
 		assert.Equal(t, "three", a.Name())
-		assert.False(t, a.Runs("three"))
+		assert.False(t, a.Runs([]string{"three"}))
+		assert.False(t, a.AsksTrust("Trust it?"))
 		assert.Empty(t, a.Conversation("P1"))
 		assert.False(t, a.Takes("P1", agent.Turn{}))
 		_, err := a.Turn("C1", false)
 		require.ErrorIs(t, err, agent.ErrUnknown)
-		_, err = a.Launcher(t.Context(), "", nil)
+		_, err = a.Launcher(t.Context(), nil, nil)
 		require.ErrorIs(t, err, agent.ErrUnknown)
 		skills, err := a.Skills("C1")
 		require.NoError(t, err)

@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,8 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agent"
+	"github.com/umputun/agterm-hub/app/claude/internal/hooks"
 	"github.com/umputun/agterm-hub/app/claude/internal/transcript"
-	"github.com/umputun/agterm-hub/app/claude/mocks"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/words"
 )
@@ -30,10 +31,25 @@ func logOf(t *testing.T, folder, conversation, text string) string {
 	return path
 }
 
-// told are hooks that know these logs.
-func told(logs map[string]string) *mocks.HooksMock {
-	return &mocks.HooksMock{LogFunc: func(conversation string) string { return logs[conversation] },
-		AskedFunc: func(string) *transcript.Asked { return nil }}
+type nobody struct{ hooks.Store }
+
+func told(t *testing.T, p Params, logs map[string]string, asked string) *Agent {
+	t.Helper()
+	panes := make([]map[string]any, 0, len(logs))
+	for conversation, log := range logs {
+		pane := map[string]any{"id": "P-" + conversation, "conversation": conversation, "log": log}
+		if conversation == asked {
+			pane["asked"] = transcript.Asked{ID: "ask", At: 2e9, Input: json.RawMessage(`{"questions":[{"question":"Which?"}]}`)}
+		}
+		panes = append(panes, pane)
+	}
+	data, err := json.Marshal(map[string]any{"panes": panes})
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "panes.json")
+	require.NoError(t, os.WriteFile(path, data, 0o600))
+	p.Live = &Live{Store: nobody{}, Words: func(agent.Agent) Words { return nil }, Path: path,
+		Serves: func(string) bool { return true }, Now: func() float64 { return 2e9 }}
+	return New(p)
 }
 
 func TestAgent_FindsConversationsOnAllAccounts(t *testing.T) {
@@ -55,13 +71,12 @@ func TestAgent_FindsConversationsOnAllAccounts(t *testing.T) {
 func TestAgent_TurnOfAConversation(t *testing.T) {
 	home := t.TempDir()
 	path := logOf(t, filepath.Join(home, "elsewhere"), "abab-1", `{"type":"user","timestamp":"2026-01-02T03:04:05Z","message":{"role":"user","content":"go"}}`+"\n")
-	h := told(map[string]string{"abab-1": path})
-	a := New(Params{Settings: func() config.Settings { return config.Settings{} }, Home: home})
-	a.hooks = h
+	a := told(t, Params{Settings: func() config.Settings { return config.Settings{} }, Home: home}, map[string]string{"abab-1": path}, "abab-1")
 	turn, err := a.Turn("abab-1", false)
 	require.NoError(t, err)
 	assert.Equal(t, agent.Running, turn.State, "where the hooks say it is")
-	assert.Equal(t, "abab-1", h.AskedCalls()[0].Conversation)
+	require.NotNil(t, turn.Ask, "a hook tells of a question before the log")
+	assert.Equal(t, "ask", turn.Ask.ID)
 	for _, none := range []string{"", "abab-2"} {
 		turn, err = a.Turn(none, true)
 		require.NoError(t, err)
@@ -76,8 +91,7 @@ func TestAgent_LaunchersAndFolderOfAConversation(t *testing.T) {
 	logs := map[string]string{"abab-1": path, "abab-2": logOf(t, filepath.Join(home, "elsewhere"), "abab-2", said),
 		"abab-3": filepath.Join(filepath.Dir(path), "abab-3.jsonl")}
 	set := config.Settings{Claude: []string{"claude", "claude2=~/.claude2", "fast=~/linked"}}
-	a := New(Params{Settings: func() config.Settings { return set }, Home: home})
-	a.hooks = told(logs)
+	a := told(t, Params{Settings: func() config.Settings { return set }, Home: home}, logs, "")
 	for _, tt := range []struct {
 		name, conversation string
 		accounts           []string

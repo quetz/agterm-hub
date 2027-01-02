@@ -161,7 +161,7 @@ func (b *bench) aLook() *look {
 func TestWindow_AnAgentIsKnownByItsProgram(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		b.set.Claude = []string{"claude", "work-claude=/some/folder"}
-		b.set.SupervisorCommand, b.set.Codex, b.set.Agy = "boss --fast", "codex", "agy"
+		b.set.SupervisorCommand, b.set.Codex, b.set.Agy = "boss --fast", "/opt/tools/codex-session.py", "agy"
 		for _, tt := range []struct {
 			name string
 			args []string
@@ -175,10 +175,37 @@ func TestWindow_AnAgentIsKnownByItsProgram(t *testing.T) {
 			{"a script line", []string{"/bin/sh", "-c", "env A=1 exec work-claude --resume x"}, screen.Claude},
 			{"a quoted one", []string{"/bin/sh", "-c", `"claude" -p`}, screen.Claude},
 			{"a line that only names it", []string{"/bin/sh", "-c", "cat claude"}, ""},
+			{"a script of python", []string{"/opt/Python.app/Contents/MacOS/Python", "/usr/local/bin/claude"}, screen.Claude},
+			{"one of a version", []string{"python3.13", "/usr/local/bin/work-claude"}, screen.Claude},
+			{"a script of perl", []string{"perl", "/usr/local/bin/claude"}, screen.Claude},
+			{"a relative script", []string{"node", "claude"}, screen.Claude},
+			{"a line for tcsh", []string{"tcsh", "-c", "claude --resume x"}, screen.Claude},
 			{"codex", []string{"node", "/usr/local/bin/codex"}, screen.Codex},
+			{"codex of the settings in a framework of python", []string{"/opt/Python.app/Contents/MacOS/Python", "/opt/tools/codex-session.py", "resume", "x"}, screen.Codex},
+			{"and with a version", []string{"/usr/bin/python3.13", "/opt/tools/codex-session.py"}, screen.Codex},
 			{"agy", []string{"agy"}, screen.Agy},
 		} {
 			assert.Equal(t, tt.want, b.agent(&agterm.Session{Foreground: tt.args}, left), tt.name)
+		}
+	})
+}
+
+func TestWindow_ACommandInTheHomeFolderIsNoOtherOfItsName(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		b.Home, b.set.Claude, b.set.Codex = "/home/user", []string{"/opt/bin/work"}, "~/bin/work"
+		assert.Equal(t, screen.Codex, b.agent(&agterm.Session{Foreground: []string{"/home/user/bin/work"}}, left))
+		assert.Equal(t, screen.Claude, b.agent(&agterm.Session{Foreground: []string{"/opt/bin/work"}}, left))
+	})
+}
+
+func TestWindow_OneWrapperStartsSeveralAgents(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		b.set.SupervisorCommand, b.set.Codex, b.set.Agy = "work claude", "work codex --fast", "work agy --fast"
+		for name, want := range map[string]screen.Agent{"claude": screen.Claude, "codex": screen.Codex, "agy": screen.Agy, "other": ""} {
+			s := agterm.Session{Foreground: []string{"sh", "/opt/work", name}, SplitForeground: []string{"work", name}}
+			assert.Equal(t, want, b.agent(&s, left), name)
+			assert.Equal(t, want, b.agent(&s, right), name)
+			assert.Equal(t, want == screen.Claude, b.has(&agterm.Session{Foreground: s.Foreground, Surfaces: []agterm.Surface{{PaneID: "P9", Kind: left}}}, ""), name)
 		}
 	})
 }

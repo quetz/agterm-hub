@@ -24,7 +24,7 @@ func (s *Sessions) Reopen(node agterm.Session, task store.Task) (store.Reopen, e
 	}
 	// a command that cannot be told from its process is that of the account the conversation is with
 	run := lines[0]
-	left, err := a.Launcher(context.Background(), program(node, agterm.Left), nil)
+	left, err := a.Launcher(context.Background(), node.Program(agterm.Left), nil)
 	if err != nil {
 		return store.Reopen{}, err //nolint:wrapcheck // words for the user
 	}

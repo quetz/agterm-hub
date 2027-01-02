@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/screen"
@@ -18,18 +17,15 @@ func (s *Sessions) Typing(ctx context.Context, at Place, node agterm.Session) (b
 	set := s.p.Settings()
 	box := screen.New(Terminal(s.at(at)), nil, "")
 	for _, slot := range []string{agterm.Left, agterm.Right} {
-		name := program(node, slot)
-		if name == "" {
+		args := node.Program(slot)
+		if config.Program(args) == "" {
 			continue
 		}
-		kind, a := screen.Claude, s.p.Agents.Running(name)
-		switch {
-		case a != nil:
+		kind := screen.Claude
+		if other := set.Beside(args, s.p.Home); other != "" {
+			kind = screen.Named(other)
+		} else if a := s.p.Agents.Running(args); a != nil {
 			kind = screen.Named(a.Name())
-		case name == agyName || name == config.ProgramOf(set.Agy):
-			kind = screen.Agy
-		case name == codexName || name == config.ProgramOf(set.Codex):
-			kind = screen.Codex
 		}
 		typed, err := box.Typing(ctx, screen.Pane{Window: at.Window, Session: node.ID, Slot: slot, ID: node.PaneID(slot)}, kind)
 		if err != nil {
@@ -44,11 +40,15 @@ func (s *Sessions) Typing(ctx context.Context, at Place, node agterm.Session) (b
 
 // Trust tells whether the agent of a session, by its name, asks whether to trust its folder.
 func (s *Sessions) Trust(ctx context.Context, at Place, with, session string) (bool, error) {
-	is, err := s.p.Agents.Of(with).Readiness(ctx, paneOf{site: s.at(at), session: session})
+	a, err := s.p.Agents.Get(with)
 	if err != nil {
 		return false, fmt.Errorf("look whether its agent asks something: %w", err)
 	}
-	return is == agent.AsksTrust, nil
+	text, err := paneOf{site: s.at(at), session: session}.Text(ctx)
+	if err != nil {
+		return false, fmt.Errorf("look whether its agent asks something: %w", err)
+	}
+	return a.AsksTrust(text), nil
 }
 
 // Terminal reads the panes of an agterm as the screen package does. It types nothing.

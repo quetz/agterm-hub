@@ -37,7 +37,7 @@ func (s *Sessions) Open(ctx context.Context, o Opening) (Opened, error) {
 	}
 	if o.How == nil {
 		// before anything is opened for it. Work that goes on has a launcher of its own
-		if _, err = with.Launcher(ctx, "", nil); err != nil {
+		if _, err = with.Launcher(ctx, nil, nil); err != nil {
 			return Opened{}, err //nolint:wrapcheck // words for the user
 		}
 	}
@@ -79,7 +79,7 @@ func (s *Sessions) agents(ctx context.Context, with agent.Agent, parent agterm.S
 		}
 		return res, nil
 	}
-	line, err := with.Launcher(ctx, program(parent, agterm.Left), s.limits())
+	line, err := with.Launcher(ctx, parent.Program(agterm.Left), s.limits())
 	if err != nil {
 		return agents{}, err //nolint:wrapcheck // words for the user
 	}

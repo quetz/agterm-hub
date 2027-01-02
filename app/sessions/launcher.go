@@ -5,33 +5,20 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
-	"github.com/umputun/agterm-hub/app/config"
 )
-
-// agents beside those of the registry, which a session can have in its right pane
-const (
-	codexName = "codex"
-	agyName   = "agy"
-)
-
-// program names what runs in a pane of a session, "" for a shell alone.
-func program(node agterm.Session, slot string) string { return config.Program(node.Program(slot)) }
 
 // peer is the command that starts the agent of the right pane again, "" when none runs there. That can be another one
 // than works in the left pane.
 func (s *Sessions) peer(node agterm.Session) string {
-	name := program(node, agterm.Right)
-	if a := s.p.Agents.Running(name); a != nil {
-		return a.Again(name)
-	}
-	set := s.p.Settings()
-	switch {
-	case name == "":
-		return ""
-	case name == codexName || name == config.ProgramOf(set.Codex):
+	set, args := s.p.Settings(), node.Program(agterm.Right)
+	switch set.Beside(args, s.p.Home) {
+	case "codex":
 		return set.Codex
-	case name == agyName || name == config.ProgramOf(set.Agy):
+	case "agy":
 		return set.Agy
+	}
+	if a := s.p.Agents.Running(args); a != nil {
+		return a.Again(args)
 	}
 	return ""
 }

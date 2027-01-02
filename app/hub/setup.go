@@ -33,7 +33,7 @@ const serverCheck = "Server"
 // the plugin has a new version each second until it is written
 var pluginVersion = regexp.MustCompile(`\b1\.0\.\d{9,}\b`)
 
-// SetupAgents are the setups of the agents by their names. As coder, it says which there are.
+// SetupAgents are the setups of the agents by their names. The comment of coder has the other places that name them.
 func SetupAgents() map[string]setup.NewAgent {
 	return map[string]setup.NewAgent{claude.Name: func(k *setup.Kit) setup.Agent { return plugin.New(k) }}
 }

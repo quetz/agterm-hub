@@ -224,14 +224,15 @@ func (e *env) process(ev Event) *process {
 	p := &process{in: string(ev.Payload), code: make(chan int, 1)}
 	p.ppid.Store(7)
 	p.client = client{Hook: ev.Hook, Entrypoint: "cli", Window: ev.Window, Session: ev.Session, PaneID: ev.PaneID, Slot: ev.Slot, Program: program,
-		Commands: []string{"stage", addCommand}, Parent: func() int { return int(p.ppid.Load()) }, socket: e.socket, stdout: &p.out, stderr: &p.err, parent: 7,
+		Commands: []string{"stage", addCommand}, Parent: func() int { return int(p.ppid.Load()) }, Out: &p.out, Err: &p.err, socket: e.socket, parent: 7,
 		pause: time.Millisecond, look: time.Millisecond, next: nextTime}
 	return p
 }
 
 func (p *process) begin(ctx context.Context) *process {
 	at := store.Now()
-	go func() { p.code <- p.run(ctx, strings.NewReader(p.in), at) }()
+	p.In = strings.NewReader(p.in)
+	go func() { p.code <- p.run(ctx, at) }()
 	return p
 }
 

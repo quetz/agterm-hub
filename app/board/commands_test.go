@@ -119,7 +119,12 @@ func TestWindow_OnlyTheConversationInThePaneCounts(t *testing.T) {
 		const refused = "refused: look is for the supervisor of agterm-hub"
 		assert.NotContains(t, look("boss"), "refused", "its subagents call with its conversation too")
 		assert.Equal(t, refused, look(""))
-		assert.Equal(t, refused, look("boss-before"))
+		assert.Equal(t, "refused: "+errReplaced.Error(), look("boss-before"))
+		b.talks[b.Hub.Pane] = "after a clear"
+		assert.Equal(t, "refused: "+errReplaced.Error(), look("boss"))
+		headless := Call{Name: "look", Agent: "claude", Entrypoint: "sdk-cli", Caller: store.Caller{Window: b.id, Session: b.hub, Pane: b.Hub.Pane, Conversation: "boss"}}
+		assert.Equal(t, refused, b.runCommand(headless))
+		b.talks[b.Hub.Pane] = "boss"
 
 		task := b.task("fix the lexer")
 		report := []string{"stage", "planning", "looks at it"}
@@ -190,7 +195,7 @@ func TestWindow_AQuestionWaitsOnThePage(t *testing.T) {
 		asked := b.taskAt(task.ID).Need
 		require.NotZero(t, asked)
 		assert.Contains(t, said, "is on the user's page and stays until they answer it")
-		assert.Contains(t, said, "run /bin/agterm-hub --caller claude answered ")
+		assert.Contains(t, said, "run /bin/agterm-hub answered ")
 		assert.Contains(t, said, "No answer was marked as recommended")
 		assert.Contains(t, b.says(task, "stage", "implementing", "goes on"), "still waits for the user")
 		assert.Contains(t, b.says(task, "finish", "done"), "refused: Not finished.")

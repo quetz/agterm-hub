@@ -194,8 +194,9 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		at, err = placeFrom(name, os.Getenv)
 	}
 	if err == nil && len(args) == 2 && args[0] == "hook" {
-		return hub.RunHook(ctx, at.state, stdin, hub.Hook{Hook: args[1], Entrypoint: at.entrypoint, Window: at.caller.Window,
-			Session: at.caller.Session, PaneID: at.caller.Pane, Slot: at.slot, Program: at.program, Parent: os.Getppid}, stdout, stderr)
+		return hub.RunHook(ctx, at.state, hub.Hook{Hook: args[1], Entrypoint: at.entrypoint, Window: at.caller.Window,
+			Session: at.caller.Session, PaneID: at.caller.Pane, Slot: at.slot, Program: at.program, Parent: os.Getppid},
+			hub.Streams{In: stdin, Out: stdout, Err: stderr})
 	}
 	said := ""
 	if err == nil {

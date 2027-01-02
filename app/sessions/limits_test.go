@@ -12,50 +12,22 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
-func TestLaunchers_NewWorkLeavesAnAccountAtItsLimit(t *testing.T) {
+func TestUsedNow(t *testing.T) {
 	now := float64(time.Now().Unix())
-	at := func(used, resets float64) Limit {
-		return Limit{Used: new(used), Resets: new(resets), Sampled: new(now - 60)}
-	}
-	full, some, over, none := at(95, now+60), at(94.9, now+60), at(100, now-1), Limit{}
-	tests := []struct {
-		name string
-		own  string
-		rows [3]Limit
-		want string
-	}{
-		{"room", "claude", [3]Limit{some, some, some}, "claude"},
-		{"full", "claude", [3]Limit{full, some, some}, "claude2"},
-		{"the second is full too", "claude", [3]Limit{full, full, some}, "claude3"},
-		{"a later one is full", "claude3", [3]Limit{some, some, full}, "claude"},
-		{"all are full", "claude2", [3]Limit{full, full, full}, "claude2"},
-		{"no number of its own", "claude", [3]Limit{none, some, some}, "claude"},
-		{"no number of another", "claude", [3]Limit{full, none, some}, "claude3"},
-		{"no number of any other", "claude", [3]Limit{full, none, none}, "claude"},
-		{"its week is over", "claude", [3]Limit{over, some, some}, "claude"},
-		{"the week of another is over", "claude", [3]Limit{full, over, some}, "claude2"},
-		{"one without an account", "fast", [3]Limit{full, some, some}, "fast"},
-		{"a number nobody knows the time of", "claude", [3]Limit{{Used: new(100.0)}, some, some}, "claude"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			names := []string{"claude", "claude2", "claude3", "fast"}
-			for i := range tt.rows {
-				tt.rows[i].Name = names[i]
-			}
-			got, err := anAgent(names...).Launcher(t.Context(), tt.own, func(context.Context) (agent.Limits, error) {
-				return agent.Limits{Used: usedNow(tt.rows[:]), Full: 95}, nil
-			})
-			require.NoError(t, err)
-			assert.Equal(t, tt.want, got)
-		})
-	}
+	got := usedNow([]Limit{
+		{Name: "used", Used: new(94.9), Resets: new(now + 60), Sampled: new(now - 60)},
+		{Name: "its week is over", Used: new(100.0), Resets: new(now - 1), Sampled: new(now - 60)},
+		{Name: "no end of its week", Used: new(3.0), Sampled: new(now - 60)},
+		{Name: "below nothing", Used: new(-1.0), Sampled: new(now - 60)},
+		{Name: "no number"},
+		{Name: "a number nobody knows the time of", Used: new(100.0)},
+	})
+	assert.Equal(t, map[string]float64{"used": 94.9, "its week is over": 0, "no end of its week": 3, "below nothing": 0}, got)
 }
 
 func TestSessions_LimitsForThePage(t *testing.T) {

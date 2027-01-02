@@ -145,6 +145,7 @@ type Params struct {
 	Images    *images.Images
 	Words     *words.Words
 	Settings  func() config.Settings
+	Home      string // the home folder of the user, for the commands of the settings
 	Now       func() time.Time
 	Since     float64 // when the server began, which the waiting hooks come back to within seconds
 	// Others gives the other windows of the same agterm that have a hub

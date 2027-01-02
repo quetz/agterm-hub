@@ -22,7 +22,6 @@ import (
 
 const starterKeymap = "# keymap\nmap cmd+l toggle_split # mine\n"
 
-// robot is an agent that needs one file, one command and one step of the user.
 type robot struct {
 	*Kit
 	has    bool // the command ran
@@ -31,13 +30,13 @@ type robot struct {
 
 func (b *robot) path() string { return filepath.Join(b.Folder, "robot", "robot.json") }
 func (b *robot) text() string { return "for " + b.Program }
-func (b *robot) Ready() bool  { return b.has && b.Find("robot") != "" }
+func (b *robot) ready() bool  { return b.has && b.Find("robot") != "" }
 
 func (b *robot) change(kind Kind, args ...string) Change {
 	return Change{Kind: kind, Path: b.path(), Command: Command{Program: b.Find("robot"), Args: args}, About: "The robot."}
 }
 
-func (b *robot) Check(context.Context) ([]Check, error) {
+func (b *robot) check(context.Context) ([]Check, error) {
 	if b.Find("robot") == "" {
 		return []Check{fail("Robot", "not found", "Build a robot.")}, b.failed
 	}
@@ -56,7 +55,7 @@ func (b *robot) old() bool {
 	return err == nil && string(data) != b.text()
 }
 
-func (b *robot) Renewal(context.Context) ([]Change, error) {
+func (b *robot) renewal(context.Context) ([]Change, error) {
 	if !b.old() || b.Changed(b.path(), b.text()) {
 		return nil, b.failed
 	}
@@ -66,11 +65,11 @@ func (b *robot) Renewal(context.Context) ([]Change, error) {
 	return []Change{file}, b.failed
 }
 
-func (b *robot) Outdated(context.Context) (bool, error) {
+func (b *robot) outdated(context.Context) (bool, error) {
 	return b.old() && !b.Changed(b.path(), b.text()), nil
 }
 
-func (b *robot) Edited() []Change {
+func (b *robot) edited() []Change {
 	if !b.Changed(b.path(), b.text()) {
 		return nil
 	}
@@ -79,7 +78,7 @@ func (b *robot) Edited() []Change {
 	return []Change{file}
 }
 
-func (b *robot) Removal(context.Context) Removal {
+func (b *robot) removal(context.Context) Removal {
 	res := Removal{Cut: b.Find("robot") == ""}
 	if b.has && !res.Cut {
 		res.Changes = []Change{b.change(Start, "drop")}
@@ -88,6 +87,15 @@ func (b *robot) Removal(context.Context) Removal {
 		res.Last = []Change{{Kind: Delete, Path: folder, About: "The robot.", Always: true}}
 	}
 	return res
+}
+
+func (b *robot) agent(k *Kit) Agent {
+	b.Kit = k
+	return struct {
+		*AgentMock
+		*MaintenanceMock
+	}{&AgentMock{ReadyFunc: b.ready, CheckFunc: b.check},
+		&MaintenanceMock{RenewalFunc: b.renewal, OutdatedFunc: b.outdated, EditedFunc: b.edited, RemovalFunc: b.removal}}
 }
 
 // desk is a Mac with the programs setup calls, all of it in a folder of the test.
@@ -125,7 +133,7 @@ func newDesk(t *testing.T) *desk {
 	d.Setup = New(Params{Folder: filepath.Join(root, "state"), Home: filepath.Join(root, "home"),
 		Program: filepath.Join(root, "bin", "agterm-hub"), Runner: d.runner, Agterm: app, Socket: "/tmp/agterm.sock",
 		Settings: func() config.Settings { return d.settings },
-		Agents:   map[string]NewAgent{"robot": func(k *Kit) Agent { d.robot.Kit = k; return d.robot }},
+		Agents:   map[string]NewAgent{"robot": d.robot.agent},
 		Now:      func() time.Time { return d.now },
 		Apps:     filepath.Join(root, "apps"),
 		Serving:  func(context.Context, string) bool { return true },

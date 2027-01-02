@@ -42,13 +42,13 @@ func (r *Registry) Of(name string) Agent {
 	return missing{name}
 }
 
-// Running is the agent that runs as a program, nil for none.
-func (r *Registry) Running(program string) Agent {
-	if program == "" {
+// Running is the agent that runs with these arguments, nil for none.
+func (r *Registry) Running(args []string) Agent {
+	if len(args) == 0 {
 		return nil
 	}
 	for _, a := range r.All() {
-		if a.Runs(program) {
+		if a.Runs(args) {
 			return a
 		}
 	}
@@ -71,22 +71,23 @@ type missing struct{ name string }
 func (m missing) err() error { return fmt.Errorf("%w: %q", ErrUnknown, m.name) }
 
 func (m missing) Name() string          { return m.name }
-func (missing) Runs(string) bool        { return false }
+func (missing) Runs([]string) bool      { return false }
 func (missing) Interactive(string) bool { return false }
 
 func (missing) AddPrompt(Role) string          { return "" }
 func (missing) SkillUse(string) (string, bool) { return "", false }
 
 func (missing) Command(Launch) string { return "" }
-func (m missing) Launcher(context.Context, string, func(context.Context) (Limits, error)) (string, error) {
+func (m missing) Launcher(context.Context, []string, func(context.Context) (Limits, error)) (string, error) {
 	return "", m.err()
 }
-func (missing) Again(string) string              { return "" }
+func (missing) Again([]string) string            { return "" }
 func (missing) Instead(Limits) map[string]string { return nil }
 func (m missing) Supervisor(string, Brief) (Supervisor, error) {
 	return Supervisor{}, m.err()
 }
 func (m missing) Readiness(context.Context, Terminal) (Readiness, error) { return Starting, m.err() }
+func (missing) AsksTrust(string) bool                                    { return false }
 
 func (m missing) Turn(string, bool) (Turn, error)   { return Turn{}, m.err() }
 func (missing) SubagentSeen(string, string) float64 { return 0 }

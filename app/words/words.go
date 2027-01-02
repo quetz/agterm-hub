@@ -29,6 +29,8 @@ const (
 	filledMax = 1 << 20
 	// CallerFlag stands before a command of the hub and names the agent that runs it.
 	CallerFlag = "--caller"
+	// Usual is the agent of a command that names none.
+	Usual = "claude"
 
 	dialogMax = 500 // characters a dialog takes as an answer
 )
@@ -131,7 +133,7 @@ func (w *Words) tell(role agent.Role, name string, data any) string {
 // Supervisor is the rules of the agent under the page.
 func (w *Words) Supervisor() string { return w.tell(agent.Supervising, "supervisor", w.common()) }
 
-// Chat is the definition of the subagent that answers one chat.
+// Chat is what the subagent that answers one chat is told.
 func (w *Words) Chat() string { return w.tell(agent.Chatting, "chat", w.common()) }
 
 // Report tells the session of a new task how to say where it stands.
@@ -217,12 +219,22 @@ func (w *Words) Handed(f From) string {
 	return w.tell(agent.Working, "handed", fromText{w.common(), f})
 }
 
-// Program is the hub as it stands in a command of a session, with the name of the agent that runs it.
+// Program is the hub as it stands in a command of a session, with the name of the agent that runs it unless that is the
+// usual one.
 func (w *Words) Program() string {
 	if w.to == nil {
 		return w.hub
 	}
-	return w.hub + " " + CallerFlag + " " + w.to.Name()
+	return Command(w.hub, w.to.Name())
+}
+
+// Command is the program of the hub, ready for a shell, as this agent runs it. For the usual one it is the program alone,
+// which the permission rules of the user and their own texts go by.
+func Command(program, caller string) string {
+	if caller == "" || caller == Usual {
+		return program
+	}
+	return program + " " + CallerFlag + " " + caller
 }
 
 // Problems are the errors in the user's own texts by the name of the text. In place of these the built-in ones are used.

@@ -9,7 +9,7 @@ import (
 
 // claude is whether the Claude that started this hook still reads it. A restart of its pane can keep the process and
 // close only the pipe.
-func (c *client) claude() bool { return c.Parent() == c.parent && open(c.stderr) }
+func (c *client) claude() bool { return c.Parent() == c.parent && open(c.Err) }
 
 // open is whether something still reads what is written to w, true for anything but a file.
 func open(w io.Writer) bool {

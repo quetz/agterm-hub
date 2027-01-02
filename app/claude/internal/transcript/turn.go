@@ -29,17 +29,31 @@ func questionsOf(c *call) []agent.Question {
 // Questions are those in what a call for a dialog was given.
 func Questions(data json.RawMessage) []agent.Question {
 	var in struct {
-		Questions []agent.Question `json:"questions"`
+		Questions []struct {
+			Text    string `json:"question"`
+			Header  string `json:"header"`
+			Multi   bool   `json:"multiSelect"`
+			Options []struct {
+				Label string `json:"label"`
+				About string `json:"description"`
+			} `json:"options"`
+		} `json:"questions"`
 	}
 	if err := json.Unmarshal(data, &in); err != nil && !onlyTypes(err) {
 		return nil
 	}
-	for i := range in.Questions {
-		if in.Questions[i].Options == nil {
-			in.Questions[i].Options = []agent.Option{}
-		}
+	if in.Questions == nil {
+		return nil
 	}
-	return in.Questions
+	res := make([]agent.Question, 0, len(in.Questions))
+	for _, q := range in.Questions {
+		options := make([]agent.Option, 0, len(q.Options))
+		for _, o := range q.Options {
+			options = append(options, agent.Option{Label: o.Label, About: o.About})
+		}
+		res = append(res, agent.Question{Text: q.Text, Header: q.Header, Multi: q.Multi, Options: options})
+	}
+	return res
 }
 
 // folder makes a turn of events.

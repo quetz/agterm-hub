@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -154,8 +153,8 @@ func (s *Server) drafted() ([]int64, error) {
 	return res, nil
 }
 
-// coder is Claude Code, so far the one agent that works and supervises. This is the one place that says which there are.
-// live is nil without a server.
+// coder is Claude Code, so far the one agent that works and supervises. live is nil without a server. Another agent has to
+// be named here, in Server.open and Look, which put the agents together, in CallerOf and SessionEnv, and in SetupAgents.
 func (p Params) coder(live *claude.Live) *claude.Agent {
 	return claude.New(claude.Params{Settings: p.Config.Settings, Home: p.Home, Reported: reported(p.Program), Live: live})
 }
@@ -175,10 +174,13 @@ func SessionEnv() []string { return claude.SessionEnv() }
 // Hook is the process of a hook of a session. The hooks that are installed name no agent, and are those of Claude Code.
 type Hook = claude.Call
 
+// Streams are what the process of a hook reads and writes.
+type Streams = claude.Streams
+
 // RunHook runs a hook from start to end and returns its exit code.
-func RunHook(ctx context.Context, state string, stdin io.Reader, h Hook, stdout, stderr io.Writer) int {
+func RunHook(ctx context.Context, state string, h Hook, std Streams) int {
 	h.Commands = slices.Concat(board.Commands(false), board.Commands(true), Lookups, []string{Add})
-	return claude.RunHook(ctx, Socket(state), stdin, h, stdout, stderr)
+	return claude.RunHook(ctx, Socket(state), h, std)
 }
 
 func (s *Server) pageSettings() web.Settings {

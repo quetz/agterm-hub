@@ -13,10 +13,10 @@ import (
 	"github.com/umputun/agterm-hub/app/store"
 )
 
-func TestSessions_OpenStartsClaudeUnderTheProject(t *testing.T) {
+func TestSessions_OpenStartsTheAgentUnderTheProject(t *testing.T) {
 	r := newRig(t)
 	app := r.repo(t, "app")
-	r.set.Claude, r.set.PermissionMode = []string{"claude", "claude2=~/.claude2"}, "auto"
+	r.set.Claude = []string{"claude", "claude2=~/.claude2"}
 	hub := r.app.AddSession(agtermtest.Session{Cwd: app, Selected: true})
 	r.app.AddSession(agtermtest.Session{Cwd: app, Workspace: "hub"})
 	parent := r.app.AddSession(agtermtest.Session{Cwd: app, Left: agtermtest.Pane{Foreground: []string{"claude2", "--resume", "x"}},
@@ -28,7 +28,7 @@ func TestSessions_OpenStartsClaudeUnderTheProject(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, []any{"Fix the parser", app, parent, "gray", []string{"icon", "name"}, false, got.PaneID},
 		[]any{s.Name, s.Cwd, s.Parent, s.Tint, s.TintOn, s.Selected, s.Left.ID})
-	assert.Equal(t, []string{"claude2", "--permission-mode", "auto"}, s.Left.Foreground)
+	assert.Equal(t, []string{"claude2"}, s.Left.Foreground)
 	assert.Nil(t, s.Right, "the second agent is off")
 	assert.Equal(t, []string{"session.companion.new", "session.restart"}, r.did())
 }
@@ -103,7 +103,7 @@ func TestSessions_OpenSaysThatNoCommandIsSet(t *testing.T) {
 	r := newRig(t)
 	r.set.Claude = nil
 	_, err := r.Open(t.Context(), Opening{Place: r.at(), Agent: "claude", Project: "/tmp/app"})
-	require.EqualError(t, err, "no command for Claude Code is set. Name the one that starts it in the settings of the hub, such as claude")
+	require.EqualError(t, err, errNoCommand.Error())
 	assert.Empty(t, r.app.Requests())
 }
 

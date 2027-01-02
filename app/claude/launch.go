@@ -60,34 +60,54 @@ func (a *Agent) Name() string { return Name }
 // Interactive tells whether a command is from a Claude in a terminal. Its subagents have the same entry point.
 func (a *Agent) Interactive(entrypoint string) bool { return entrypoint == "cli" }
 
-// Runs tells whether a program is claude, one of the commands of the settings, or that of the supervisor alone.
-func (a *Agent) Runs(program string) bool {
-	if program == "" {
-		return false
-	}
+// Runs tells whether a process is claude, one of the commands of the settings, or that of the supervisor alone.
+func (a *Agent) Runs(args []string) bool {
 	set := a.p.Settings()
-	_, ok := known(set.Accounts(a.p.Home), program)
-	return ok || program == config.ProgramOf(set.SupervisorCommand)
+	if _, _, ok := a.known(set, args); ok {
+		return true
+	}
+	return config.Fits(set.SupervisorCommand, args, a.p.Home) > 0 && set.Beside(args, a.p.Home) == ""
 }
 
-// known finds the account of a program. A plain claude can be the program behind any of them and counts as the first.
-func known(accounts []config.Account, program string) (config.Account, bool) {
-	if i := slices.IndexFunc(accounts, func(own config.Account) bool { return own.Name == program }); i >= 0 {
-		return accounts[i], true
+// known finds the account whose command fits a process best, the first one of several. sure is false when another command
+// fits as well. A plain claude can be the program behind any of them, and counts as the first when it fits none.
+func (a *Agent) known(set config.Settings, args []string) (own config.Account, sure, ok bool) {
+	accounts, best := set.Accounts(a.p.Home), 0
+	for _, other := range accounts {
+		switch n := config.Fits(other.Line, args, a.p.Home); {
+		case n > best:
+			own, best, sure = other, n, true
+		case n > 0 && n == best && other.Line != own.Line:
+			sure = false
+		}
 	}
-	if len(accounts) == 0 {
-		return config.Account{}, program == Name
+	if best == 0 {
+		if config.Program(args) != Name {
+			return config.Account{}, false, false
+		}
+		if len(accounts) > 0 {
+			own = accounts[0]
+		}
+		sure = true
 	}
-	return accounts[0], program == Name
+	if set.Beside(args, a.p.Home) != "" {
+		return config.Account{}, false, false
+	}
+	return own, sure, true
 }
 
-// Launcher is the account of the program beside the new work, or the first one with room once the week of that is full.
-func (a *Agent) Launcher(ctx context.Context, program string, limits func(ctx context.Context) (agent.Limits, error)) (string, error) {
-	accounts := a.accounts()
+// Launcher is the account of the process beside the new work, else the first one. Once the week of that is full, it is the
+// first one with room.
+func (a *Agent) Launcher(ctx context.Context, args []string, limits func(ctx context.Context) (agent.Limits, error)) (string, error) {
+	set := a.p.Settings()
+	accounts := set.Accounts(a.p.Home)
 	if len(accounts) == 0 {
 		return "", errNoCommand
 	}
-	own, _ := known(accounts, program)
+	own, _, ok := a.known(set, args)
+	if !ok {
+		own = accounts[0]
+	}
 	if limits == nil || len(accounts) == 1 {
 		return own.Line, nil
 	}
@@ -96,11 +116,11 @@ func (a *Agent) Launcher(ctx context.Context, program string, limits func(ctx co
 		log.Printf("[WARN] the limits cannot be read, a new session stays on %s: %v", own.Name, err)
 		return own.Line, nil
 	}
-	return withRoom(accounts, own, l).Line, nil
+	return a.withRoom(accounts, own, l).Line, nil
 }
 
 // withRoom goes by what is known. An account without a number counts as one with room, and is never switched to.
-func withRoom(accounts []config.Account, own config.Account, l agent.Limits) config.Account {
+func (a *Agent) withRoom(accounts []config.Account, own config.Account, l agent.Limits) config.Account {
 	if l.Used[own.Name] < l.Full {
 		return own
 	}
@@ -116,18 +136,17 @@ func withRoom(accounts []config.Account, own config.Account, l agent.Limits) con
 func (a *Agent) Instead(l agent.Limits) map[string]string {
 	res, accounts := map[string]string{}, a.accounts()
 	for _, own := range accounts {
-		if other := withRoom(accounts, own, l); other.Name != own.Name {
+		if other := a.withRoom(accounts, own, l); other.Name != own.Name {
 			res[own.Name] = other.Name
 		}
 	}
 	return res
 }
 
-// Again starts the same account anew.
-func (a *Agent) Again(program string) string {
-	accounts := a.accounts()
-	own, ok := known(accounts, program)
-	if !ok || len(accounts) == 0 {
+// Again starts the same account anew. One that could be of another account is not started, since it would go on with that.
+func (a *Agent) Again(args []string) string {
+	own, sure, ok := a.known(a.p.Settings(), args)
+	if !ok || !sure || own.Line == "" {
 		return ""
 	}
 	return a.Command(agent.Launch{Launcher: own.Line})
@@ -186,7 +205,7 @@ func (a *Agent) Readiness(ctx context.Context, t agent.Terminal) (agent.Readines
 		return agent.Starting, err //nolint:wrapcheck // the terminal says what it read
 	}
 	// its answers have the mark of an input box, so it comes first
-	if strings.Contains(text, trusts) {
+	if a.AsksTrust(text) {
 		return agent.AsksTrust, nil
 	}
 	// the picked row of a menu holds the caret in the column of an empty input box, but it is indented
@@ -200,6 +219,9 @@ func (a *Agent) Readiness(ctx context.Context, t agent.Terminal) (agent.Readines
 	}
 	return agent.Ready, nil
 }
+
+// AsksTrust looks for the answer that only this question has.
+func (a *Agent) AsksTrust(text string) bool { return strings.Contains(text, trusts) }
 
 // quoted makes one word of a text for a shell.
 func quoted(text string) string {

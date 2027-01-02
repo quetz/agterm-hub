@@ -8,6 +8,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/config"
+	"github.com/umputun/agterm-hub/app/words"
 )
 
 func TestAgent_SkillUseFindsASkillAndNoPath(t *testing.T) {
@@ -62,3 +63,5 @@ func TestAgent_TheHeadOfTheChatsStandsOnce(t *testing.T) {
 		assert.Equal(t, want, got.Files[".claude/agents/chat.md"])
 	}
 }
+
+func TestName_IsThatOfACommandWithoutOne(t *testing.T) { assert.Equal(t, words.Usual, Name) }

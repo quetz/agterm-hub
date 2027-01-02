@@ -60,7 +60,7 @@ func (c Change) String() string {
 // runs tells whether Apply does anything for it.
 func (c Change) runs() bool { return c.Kind != Leave && c.Kind != Manual }
 
-// Apply carries out changes of Plan, Removal or Renew, which the caller has kept: nobody else may make them up, since they
+// Apply carries out changes of Inspect, Removal or Renew, which the caller has kept: nobody else may make them up, since they
 // name files and commands. One that fails holds up no other, and the error has all of them. What setup needs to finish
 // a removal stays when a part of it failed.
 func (s *Setup) Apply(ctx context.Context, plan []Change) error {

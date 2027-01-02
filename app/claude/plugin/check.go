@@ -101,48 +101,54 @@ func (p *Plugin) checks(ctx context.Context) (files, accounts []setup.Check, err
 		all, files = own[0], append(files, own[1:]...)
 	}
 	for _, dir := range p.folders() {
-		accounts = append(accounts, p.checkPlugin(ctx, program, dir, version, writes(changes)))
+		accounts = append(accounts, p.checkPlugin(ctx, look{program: program, dir: dir, version: version, renewed: writes(changes)}))
 	}
 	return append([]setup.Check{all}, files...), accounts, nil
 }
 
-// checkPlugin is the plugin in one config folder. version is the one it has to have, and renewed is whether its files are
-// written anew.
-func (p *Plugin) checkPlugin(ctx context.Context, program, dir, version string, renewed bool) setup.Check {
-	title := p.in("Plugin for Claude Code", dir)
-	if dir != "" && !isFolder(dir) {
+// look is what checkPlugin goes by.
+type look struct {
+	program, dir string // Claude Code and one of its config folders
+	version      string // the one the plugin has to have
+	renewed      bool   // its files are written anew
+}
+
+// checkPlugin is the plugin in one config folder.
+func (p *Plugin) checkPlugin(ctx context.Context, l look) setup.Check {
+	title := p.in("Plugin for Claude Code", l.dir)
+	if l.dir != "" && !isFolder(l.dir) {
 		return fail(title, "the folder is not there", "Correct the setting “claude”, or start Claude Code once with this folder.")
 	}
-	has, err := p.ask(ctx, program, dir)
+	has, err := p.ask(ctx, l.program, l.dir)
 	if err != nil {
 		return fail(title, "Claude Code does not say which plugins it has: "+err.Error(), "Update Claude Code with `claude update`.")
 	}
 	if p.foreign(has) {
-		return fail(title, "not installed").With(setup.Change{Kind: setup.Leave, Path: p.path(dir), About: "Another plugin marketplace named " + name +
+		return fail(title, "not installed").With(setup.Change{Kind: setup.Leave, Path: p.path(l.dir), About: "Another plugin marketplace named " + name +
 			" is there, from " + cmp.Or(has.folder, has.source) + ". Take it out of Claude Code, then run setup again."})
 	}
-	p.Config(dir)
+	p.Config(l.dir)
 	res := ok(title, has.version)
 	switch {
 	case has.version == "":
 		res = fail(title, "not installed")
 	case has.off:
-		on := command("claude", dir, "plugin", "enable", pluginID)
+		on := command("claude", l.dir, "plugin", "enable", pluginID)
 		res = fail(title, "turned off", "Run `"+on.String()+"`.")
-	case renewed || has.version != version:
+	case l.renewed || has.version != l.version:
 		res = warn(title, "older than this program")
 	}
-	run := func(about string, args ...string) { res = res.With(p.run(program, dir, about, args...)) }
+	run := func(about string, args ...string) { res = res.With(p.run(l.program, l.dir, about, args...)) }
 	switch {
 	case !has.market:
 		run(aboutPlugin, "marketplace", "add", p.folder())
-	case renewed || has.version != version:
+	case l.renewed || has.version != l.version:
 		run("Has Claude Code read the new version.", "marketplace", "update", name)
 	}
 	switch {
 	case has.version == "":
 		run(aboutPlugin, "install", pluginID)
-	case renewed || has.version != version:
+	case l.renewed || has.version != l.version:
 		run("Renews the plugin. Open sessions keep the old one until they are started again.", "update", pluginID)
 	}
 	return res

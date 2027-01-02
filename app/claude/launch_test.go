@@ -66,6 +66,7 @@ func TestAgent_Readiness(t *testing.T) {
 		{"an input box", box, 2, agent.Ready},
 		{"a text in its box", box, 5, agent.Starting},
 		{"a menu", " Pick one:\n ❯ 1. Yes\n   2. No\n", 2, agent.Starting},
+		{"a hint in its box", "❯ Try something\n", 2, agent.Ready},
 		{"a menu under an input box", "❯ hi\n ❯ 1. Yes\n", 2, agent.Starting},
 		{"the question about the folder", "❯ 1. Yes, I trust this folder\n  2. No, exit\n", 2, agent.AsksTrust},
 	} {
@@ -81,6 +82,124 @@ func TestAgent_Readiness(t *testing.T) {
 	_, err = a.Readiness(t.Context(), &agentmocks.TerminalMock{TextFunc: func(context.Context) (string, error) { return box, nil },
 		CaretFunc: func(context.Context) (int, error) { return 0, assert.AnError }})
 	require.ErrorIs(t, err, assert.AnError)
+}
+
+func TestAgent_AsksTrustGoesByTheTextAlone(t *testing.T) {
+	a := with(config.Settings{})
+	assert.True(t, a.AsksTrust(" Trust this folder?\n ❯ No, exit\n   Yes, I trust this folder\n"))
+	assert.False(t, a.AsksTrust("────\n❯ \n────\n"))
+	assert.False(t, a.AsksTrust(""))
+}
+
+func TestAgent_KnowsTheAccountOfAProgram(t *testing.T) {
+	a := with(config.Settings{Claude: []string{"work=~/.work", "claude2 --fast = ~/.claude2", "node /opt/tools/cli.js=~/.cli"},
+		SupervisorCommand: "python3 /opt/boss", PermissionMode: "plan"})
+	for _, tt := range []struct {
+		name         string
+		args         []string
+		runs         bool
+		start, again string
+	}{
+		{"a shell", nil, false, "work", ""},
+		{"an account with its arguments", []string{"/bin/sh", "/opt/claude2", "--resume", "x"}, true, "claude2 --fast", "claude2 --fast --permission-mode plan"},
+		{"the program behind any of them", []string{"claude", "-c"}, true, "work", "work --permission-mode plan"},
+		{"a script behind a runtime", []string{"node", "/opt/tools/cli.js", "-c"}, true, "node /opt/tools/cli.js", "node /opt/tools/cli.js --permission-mode plan"},
+		{"the runtime alone", []string{"node"}, false, "work", ""},
+		{"another script of it", []string{"node", "/opt/server.js"}, false, "work", ""},
+		{"the supervisor", []string{"/opt/Python.app/Contents/MacOS/Python", "/opt/boss"}, true, "work", ""},
+		{"another program", []string{"vim", "claude2"}, false, "work", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.runs, a.Runs(tt.args))
+			start, err := a.Launcher(t.Context(), tt.args, nil)
+			require.NoError(t, err)
+			assert.Equal(t, tt.start, start)
+			assert.Equal(t, tt.again, a.Again(tt.args))
+		})
+	}
+}
+
+func TestAgent_TellsTheAccountsOfOneProgramApart(t *testing.T) {
+	wrapped := config.Settings{Claude: []string{"claude", "work one=/a", "work two=/b"}, SupervisorCommand: "work boss", Codex: "work codex", PermissionMode: "own"}
+	bare := config.Settings{Claude: []string{"work"}, Codex: "work codex", PermissionMode: "own"}
+	folders := config.Settings{Claude: []string{"/opt/a/claude=/a", "~/b/claude --fast = /b"}, PermissionMode: "own"}
+	home := config.Settings{Claude: []string{"~/bin/claude=/a", "/opt/bin/claude=/b"}, PermissionMode: "own"}
+	options := config.Settings{Claude: []string{"work --account a=/a", "work --account b=/b"}, PermissionMode: "own"}
+	env := config.Settings{Claude: []string{"A=1 claude=/a", "A=2 claude=/b"}, PermissionMode: "own"}
+	for _, tt := range []struct {
+		name         string
+		set          config.Settings
+		args         []string
+		runs         bool
+		start, again string
+	}{
+		{"the second of a wrapper", wrapped, []string{"/bin/sh", "/opt/work", "two", "--resume", "x"}, true, "work two", "work two"},
+		{"codex behind it", wrapped, []string{"work", "codex"}, false, "claude", ""},
+		{"the supervisor behind it", wrapped, []string{"work", "boss"}, true, "claude", ""},
+		{"something else behind it", wrapped, []string{"work", "other"}, false, "claude", ""},
+		{"codex behind an account", bare, []string{"work", "codex"}, false, "work", ""},
+		{"one name in two folders", folders, []string{"node", "/home/user/b/claude"}, true, "~/b/claude --fast", "~/b/claude --fast"},
+		{"the same path outside of the home folder", home, []string{"/opt/bin/claude"}, true, "/opt/bin/claude", "/opt/bin/claude"},
+		{"the one in the home folder", home, []string{"/home/user/bin/claude"}, true, "~/bin/claude", "~/bin/claude"},
+		{"the second by its option", options, []string{"work", "--account", "b"}, true, "work --account b", "work --account b"},
+		{"an account nobody knows", options, []string{"work", "--account", "c"}, true, "work --account a", ""},
+		{"two that differ in their environment", env, []string{"claude"}, true, "A=1 claude", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			a := with(tt.set)
+			assert.Equal(t, tt.runs, a.Runs(tt.args))
+			start, err := a.Launcher(t.Context(), tt.args, nil)
+			require.NoError(t, err)
+			assert.Equal(t, tt.start, start)
+			assert.Equal(t, tt.again, a.Again(tt.args))
+		})
+	}
+}
+
+func TestAgent_NewWorkLeavesAnAccountAtItsLimit(t *testing.T) {
+	a := with(config.Settings{Claude: []string{"claude", "claude2", "claude3", "fast"}})
+	for _, tt := range []struct {
+		name, own string
+		used      map[string]float64
+		want      string
+	}{
+		{"room", "claude", map[string]float64{"claude": 94.9, "claude2": 1, "claude3": 1}, "claude"},
+		{"full", "claude", map[string]float64{"claude": 95, "claude2": 94.9, "claude3": 1}, "claude2"},
+		{"the second is full too", "claude", map[string]float64{"claude": 95, "claude2": 95, "claude3": 1}, "claude3"},
+		{"a later one is full", "claude3", map[string]float64{"claude": 1, "claude2": 1, "claude3": 95}, "claude"},
+		{"all are full", "claude2", map[string]float64{"claude": 95, "claude2": 95, "claude3": 95}, "claude2"},
+		{"no number of its own", "claude", map[string]float64{"claude2": 1, "claude3": 1}, "claude"},
+		{"no number of another", "claude", map[string]float64{"claude": 95, "claude3": 1}, "claude3"},
+		{"no number of any other", "claude", map[string]float64{"claude": 95}, "claude"},
+		{"one without an account of the limits", "fast", map[string]float64{"claude": 95, "claude2": 1}, "fast"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			l := agent.Limits{Used: tt.used, Full: 95}
+			got, err := a.Launcher(t.Context(), []string{tt.own}, func(context.Context) (agent.Limits, error) { return l, nil })
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+			if tt.want != tt.own {
+				assert.Equal(t, tt.want, a.Instead(l)[tt.own])
+			}
+		})
+	}
+	got, err := a.Launcher(t.Context(), []string{"claude2"}, func(context.Context) (agent.Limits, error) { return agent.Limits{}, assert.AnError })
+	require.NoError(t, err)
+	assert.Equal(t, "claude2", got, "limits that cannot be read change nothing")
+	_, err = with(config.Settings{}).Launcher(t.Context(), nil, nil)
+	require.EqualError(t, err, "no command for Claude Code is set. Name the one that starts it in the settings of the hub, such as claude")
+}
+
+func TestAgent_CommandOfTheSupervisor(t *testing.T) {
+	for _, tt := range []struct{ had, command, want string }{
+		{"claude2", "", "claude2"},
+		{"gone", "", "claude"},
+		{"claude2", "boss --fast", "boss --fast"},
+	} {
+		got, err := with(config.Settings{Claude: []string{"claude", "claude2=~/.claude2"}, SupervisorCommand: tt.command}).Supervisor(tt.had, agent.Brief{})
+		require.NoError(t, err)
+		assert.Equal(t, tt.want, got.Command)
+	}
 }
 
 func TestQuoted(t *testing.T) {

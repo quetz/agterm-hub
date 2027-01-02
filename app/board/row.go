@@ -662,7 +662,7 @@ func (w *Window) askedRow(ctx context.Context, t store.Task, s found, r *Row) {
 	}
 }
 
-// promptIn is a pane that can show a prompt, with the log and the commands of the agent there.
+// promptIn is a pane that can show a prompt, with the conversation and the waiting commands of the agent there.
 func (w *Window) promptIn(t store.Task, s *agterm.Session, slot string) screen.Look {
 	a, conversation := w.connected(s, slot)
 	res := w.lookAt(t, s, slot, conversation)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -57,7 +58,7 @@ func (w site) ready(ctx context.Context, s starting) error {
 			return err
 		}
 		if !time.Now().Before(s.deadline) {
-			if s.asked || !s.awaited || !s.agent.Runs(program(node, agterm.Left)) {
+			if s.asked || !s.awaited || !s.agent.Runs(node.Program(agterm.Left)) {
 				return s.late(node)
 			}
 			// an agent that never ran asks for more than the folder, such as a login
@@ -72,7 +73,7 @@ func (w site) ready(ctx context.Context, s starting) error {
 }
 
 func (w site) look(ctx context.Context, s *starting, node agterm.Session) (bool, error) {
-	runs := s.agent.Runs(program(node, agterm.Left))
+	runs := s.agent.Runs(node.Program(agterm.Left))
 	if s.asked && !runs {
 		return false, errors.New("the supervisor ended before it was ready. Open the hub again, answer what it asks, and trust the folder of the hub")
 	}
@@ -148,12 +149,20 @@ func (s *starting) missing(node agterm.Session, text string) error {
 	if node.Shell(agterm.Left) == "" {
 		return nil
 	}
-	name := config.ProgramOf(s.command)
-	if name == "" {
+	words := config.Command(s.command)
+	if len(words) == 0 {
 		return nil
 	}
+	// for a command such as node /opt/cli.js either of the two can be missing: the shell then names node, and node the script
+	names := []string{filepath.Base(words[0]), config.ProgramOf(s.command)}
 	for line := range strings.Lines(text) {
-		if strings.Contains(line, name) && notFound.MatchString(line) {
+		if !notFound.MatchString(line) {
+			continue
+		}
+		for _, name := range names {
+			if name == "" || !strings.Contains(line, name) {
+				continue
+			}
 			return fmt.Errorf("there is no command %s in your shell. Install the agent, or name the command that starts it in the settings of the hub", name)
 		}
 	}

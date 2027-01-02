@@ -10,6 +10,9 @@ import (
 	"strings"
 )
 
+// Not in mocks: these need the types of this package, whose own tests import that one.
+//go:generate moq -out agent_mock_test.go -fmt goimports . Agent Maintenance
+
 // Agent is what one coding agent needs of setup. It makes changes and carries out none.
 type Agent interface {
 	// Ready tells whether it can start with what the hub needs in it, by what setup noted and without asking a program.
@@ -63,9 +66,7 @@ func (k *Kit) Skill(agent string) (string, error) { return k.setup.skill(agent) 
 // Configs are the config folders that setup noted before this look.
 func (k *Kit) Configs() []string { return slices.Clone(k.known.Configs) }
 
-// Config notes a config folder that the changes write to.
-//
-// TODO: the record has one list, which is that of Claude Code. A second agent with config folders needs its own.
+// Config notes a config folder that the changes write to. The record has one list of them, which is that of Claude Code.
 func (k *Kit) Config(dir string) { k.r.config(dir) }
 
 // Wrote notes the text a file of the hub is about to get, by which one the user changes is told later.

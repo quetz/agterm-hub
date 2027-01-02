@@ -231,7 +231,7 @@ func TestWindow_TheSupervisorAsksASession(t *testing.T) {
 		asks, err := b.Store.Entries(b.ctx(), b.id, store.Filter{Kinds: []string{store.KindAsk}})
 		require.NoError(t, err)
 		require.Len(t, asks, 1)
-		assert.Equal(t, "\n> What are you stuck on?\n> \n> From the user: yes\n\n"+answerWith+"\n/bin/agterm-hub --caller claude reply "+num(asks[0].ID)+" 'the answer'", got[0])
+		assert.Equal(t, "\n> What are you stuck on?\n> \n> From the user: yes\n\n"+answerWith+"\n/bin/agterm-hub reply "+num(asks[0].ID)+" 'the answer'", got[0])
 		assert.Equal(t, "ok", b.says(task, "reply", num(asks[0].ID), "the build"))
 		assert.Contains(t, b.says(task, "reply", num(asks[0].ID), "again"), "is not an open question to this conversation")
 	})

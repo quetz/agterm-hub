@@ -4,39 +4,41 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
-	"github.com/umputun/agterm-hub/app/claude"
 	"github.com/umputun/agterm-hub/app/config"
 )
 
-func TestSessions_StartsThePanesOfASessionAfresh(t *testing.T) {
-	settings := func() config.Settings {
-		return config.Settings{Claude: []string{"work=~/.work", "claude2=~/.claude2"}, Codex: "codex2 --fast", Agy: "agy", PermissionMode: "plan"}
-	}
-	coder := claude.New(claude.Params{Home: "/home/user", Settings: settings})
-	s := New(Params{Agents: agent.NewRegistry(coder), Home: "/home/user", Settings: settings})
-	tests := []struct {
-		name        string
-		left, right []string
-		want, peer  string
+func TestSessions_StartsTheAgentOfTheRightPaneAfresh(t *testing.T) {
+	plain := config.Settings{Claude: []string{"work", "claude2"}, Codex: "codex2 --fast", Agy: "agy"}
+	wrapped := config.Settings{Claude: []string{"claude"}, SupervisorCommand: "work claude", Codex: "work codex", Agy: "work agy"}
+	optional := config.Settings{Claude: []string{"claude"}, SupervisorCommand: "work claude", Codex: "work codex --fast", Agy: "work agy --fast"}
+	script := config.Settings{Claude: []string{"claude"}, Codex: "/opt/tools/codex-session.py", Agy: "agy"}
+	for _, tt := range []struct {
+		name  string
+		set   config.Settings
+		right []string
+		want  string
 	}{
-		{"a shell", nil, nil, "work", ""},
-		{"a second account with its arguments", []string{"/bin/sh", "/opt/claude2", "--resume", "x"}, []string{"codex", "resume"}, "claude2", "codex2 --fast"},
-		{"the program behind any of them", []string{"claude", "-c"}, []string{"codex2"}, "work", "codex2 --fast"},
-		{"another program", []string{"vim", "claude2"}, []string{"agy"}, "work", "agy"},
-		{"a second claude", []string{"work"}, []string{"claude2", "x"}, "work", "claude2 --permission-mode plan"},
-		{"no agent beside it", []string{"work"}, []string{"htop"}, "work", ""},
-	}
-	for _, tt := range tests {
+		{"a shell", plain, nil, ""},
+		{"codex by its own name", plain, []string{"codex", "resume"}, "codex2 --fast"},
+		{"codex by that of the settings", plain, []string{"codex2"}, "codex2 --fast"},
+		{"agy", plain, []string{"agy"}, "agy"},
+		{"one that works on tasks", plain, []string{"sh", "/opt/claude2", "x"}, "claude2 --again"},
+		{"no agent", plain, []string{"htop"}, ""},
+		{"codex behind the wrapper of the supervisor", wrapped, []string{"sh", "/opt/work", "codex", "resume"}, "work codex"},
+		{"agy behind it", wrapped, []string{"work", "agy"}, "work agy"},
+		{"agy without the option of its command", optional, []string{"work", "agy"}, "work agy --fast"},
+		{"codex with another option", optional, []string{"work", "codex", "--other"}, "work codex --fast"},
+		{"codex in a framework of python", script, []string{"/opt/Python.app/Contents/MacOS/Python", "/opt/tools/codex-session.py", "resume", "x"}, "/opt/tools/codex-session.py"},
+		{"codex in a python of a version", script, []string{"/usr/bin/python3.13", "/opt/tools/codex-session.py"}, "/opt/tools/codex-session.py"},
+		{"the command of the supervisor", wrapped, []string{"work", "claude", "codex"}, ""},
+	} {
 		t.Run(tt.name, func(t *testing.T) {
-			node := agterm.Session{Foreground: tt.left, SplitForeground: tt.right}
-			left, err := coder.Launcher(t.Context(), program(node, agterm.Left), nil)
-			require.NoError(t, err)
-			assert.Equal(t, tt.want, left)
-			assert.Equal(t, tt.peer, s.peer(node))
+			settings := func() config.Settings { return tt.set }
+			s := New(Params{Agents: agent.NewRegistry(anAgent(settings)), Home: "/home/user", Settings: settings})
+			assert.Equal(t, tt.want, s.peer(agterm.Session{SplitForeground: tt.right}))
 		})
 	}
 }

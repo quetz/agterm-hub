@@ -163,7 +163,7 @@ func TestWords_EachAgentReadsItsOwnCommandsAndInstructions(t *testing.T) {
 	w, cfg := made(t)
 	replace(t, cfg, "joined", "Mine: {{.Hub}}")
 	it, from := Item{Link: "https://example.com/owner/app/pull/5", About: "app PR 5"}, From{Task: 2, Title: "fix"}
-	for _, name := range []string{"claude", "robot"} {
+	for name, program := range map[string]string{"claude": hub, "robot": hub + " --caller robot"} {
 		to := w.For(reader(name))
 		brief := w.Brief(reader(name))
 		for text, role := range map[string]agent.Role{
@@ -173,10 +173,11 @@ func TestWords_EachAgentReadsItsOwnCommandsAndInstructions(t *testing.T) {
 		} {
 			assert.Equal(t, 1, strings.Count(text, "only "+name), text)
 			assert.True(t, strings.HasSuffix(text, fmt.Sprintf("\n\nonly %s, role %d", name, role)), text)
-			assert.Equal(t, strings.Count(text, hub), strings.Count(text, hub+" --caller "+name), text)
+			assert.Equal(t, strings.Count(text, hub), strings.Count(text, program), text)
+			assert.Equal(t, name != Usual && strings.Contains(text, hub), strings.Contains(text, CallerFlag), text)
 		}
-		assert.Equal(t, hub+" --caller "+name, to.Program())
-		assert.Contains(t, to.Joined(), "Mine: "+hub+" --caller "+name)
+		assert.Equal(t, program, to.Program())
+		assert.Contains(t, to.Joined(), "Mine: "+program+"\n")
 	}
 	assert.Equal(t, hub, w.Program())
 }

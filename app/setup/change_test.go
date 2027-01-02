@@ -62,3 +62,17 @@ func TestSetup_ApplySaysWhenAgtermDropsTheKey(t *testing.T) {
 	d.keys["commands"] = []map[string]any{{"name": name, "shortcut": ""}}
 	require.ErrorContains(t, d.Apply(t.Context(), plan), "agterm did not take the key")
 }
+
+func TestSetup_ApplyLeavesAFileThatWasChangedSinceThePlan(t *testing.T) {
+	d := newDesk(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(d.Home, ".codex"), 0o750))
+	d.install()
+	d.Program += "-2"
+	plan, err := d.Plan(t.Context())
+	require.NoError(t, err)
+	skill := filepath.Join(d.Home, ".codex", "skills", name, skillFile)
+	require.Contains(t, kinds(plan), "write "+skillFile)
+	d.put(skill, "mine "+skillMarker)
+	require.ErrorContains(t, d.Apply(t.Context(), plan), "changed meanwhile")
+	assert.Equal(t, "mine "+skillMarker, d.text(skill))
+}

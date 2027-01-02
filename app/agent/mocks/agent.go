@@ -19,11 +19,14 @@ import (
 //			AddPromptFunc: func(role agent.Role) string {
 //				panic("mock out the AddPrompt method")
 //			},
-//			AgainFunc: func(program string) string {
+//			AgainFunc: func(args []string) string {
 //				panic("mock out the Again method")
 //			},
 //			AnswerFunc: func(id string, answers []agent.Answer) error {
 //				panic("mock out the Answer method")
+//			},
+//			AsksTrustFunc: func(text string) bool {
+//				panic("mock out the AsksTrust method")
 //			},
 //			CommandFunc: func(l agent.Launch) string {
 //				panic("mock out the Command method")
@@ -49,7 +52,7 @@ import (
 //			InteractiveFunc: func(entrypoint string) bool {
 //				panic("mock out the Interactive method")
 //			},
-//			LauncherFunc: func(ctx context.Context, program string, limits func(ctx context.Context) (agent.Limits, error)) (string, error) {
+//			LauncherFunc: func(ctx context.Context, args []string, limits func(ctx context.Context) (agent.Limits, error)) (string, error) {
 //				panic("mock out the Launcher method")
 //			},
 //			LaunchersFunc: func(conversation string) []string {
@@ -79,7 +82,7 @@ import (
 //			RecordFunc: func(conversation string) string {
 //				panic("mock out the Record method")
 //			},
-//			RunsFunc: func(program string) bool {
+//			RunsFunc: func(args []string) bool {
 //				panic("mock out the Runs method")
 //			},
 //			SkillUseFunc: func(text string) (string, bool) {
@@ -114,10 +117,13 @@ type AgentMock struct {
 	AddPromptFunc func(role agent.Role) string
 
 	// AgainFunc mocks the Again method.
-	AgainFunc func(program string) string
+	AgainFunc func(args []string) string
 
 	// AnswerFunc mocks the Answer method.
 	AnswerFunc func(id string, answers []agent.Answer) error
+
+	// AsksTrustFunc mocks the AsksTrust method.
+	AsksTrustFunc func(text string) bool
 
 	// CommandFunc mocks the Command method.
 	CommandFunc func(l agent.Launch) string
@@ -144,7 +150,7 @@ type AgentMock struct {
 	InteractiveFunc func(entrypoint string) bool
 
 	// LauncherFunc mocks the Launcher method.
-	LauncherFunc func(ctx context.Context, program string, limits func(ctx context.Context) (agent.Limits, error)) (string, error)
+	LauncherFunc func(ctx context.Context, args []string, limits func(ctx context.Context) (agent.Limits, error)) (string, error)
 
 	// LaunchersFunc mocks the Launchers method.
 	LaunchersFunc func(conversation string) []string
@@ -174,7 +180,7 @@ type AgentMock struct {
 	RecordFunc func(conversation string) string
 
 	// RunsFunc mocks the Runs method.
-	RunsFunc func(program string) bool
+	RunsFunc func(args []string) bool
 
 	// SkillUseFunc mocks the SkillUse method.
 	SkillUseFunc func(text string) (string, bool)
@@ -206,8 +212,8 @@ type AgentMock struct {
 		}
 		// Again holds details about calls to the Again method.
 		Again []struct {
-			// Program is the program argument value.
-			Program string
+			// Args is the args argument value.
+			Args []string
 		}
 		// Answer holds details about calls to the Answer method.
 		Answer []struct {
@@ -215,6 +221,11 @@ type AgentMock struct {
 			ID string
 			// Answers is the answers argument value.
 			Answers []agent.Answer
+		}
+		// AsksTrust holds details about calls to the AsksTrust method.
+		AsksTrust []struct {
+			// Text is the text argument value.
+			Text string
 		}
 		// Command holds details about calls to the Command method.
 		Command []struct {
@@ -268,8 +279,8 @@ type AgentMock struct {
 		Launcher []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
-			// Program is the program argument value.
-			Program string
+			// Args is the args argument value.
+			Args []string
 			// Limits is the limits argument value.
 			Limits func(ctx context.Context) (agent.Limits, error)
 		}
@@ -322,8 +333,8 @@ type AgentMock struct {
 		}
 		// Runs holds details about calls to the Runs method.
 		Runs []struct {
-			// Program is the program argument value.
-			Program string
+			// Args is the args argument value.
+			Args []string
 		}
 		// SkillUse holds details about calls to the SkillUse method.
 		SkillUse []struct {
@@ -372,6 +383,7 @@ type AgentMock struct {
 	lockAddPrompt    sync.RWMutex
 	lockAgain        sync.RWMutex
 	lockAnswer       sync.RWMutex
+	lockAsksTrust    sync.RWMutex
 	lockCommand      sync.RWMutex
 	lockConversation sync.RWMutex
 	lockCutOff       sync.RWMutex
@@ -433,19 +445,19 @@ func (mock *AgentMock) AddPromptCalls() []struct {
 }
 
 // Again calls AgainFunc.
-func (mock *AgentMock) Again(program string) string {
+func (mock *AgentMock) Again(args []string) string {
 	if mock.AgainFunc == nil {
 		panic("AgentMock.AgainFunc: method is nil but Agent.Again was just called")
 	}
 	callInfo := struct {
-		Program string
+		Args []string
 	}{
-		Program: program,
+		Args: args,
 	}
 	mock.lockAgain.Lock()
 	mock.calls.Again = append(mock.calls.Again, callInfo)
 	mock.lockAgain.Unlock()
-	return mock.AgainFunc(program)
+	return mock.AgainFunc(args)
 }
 
 // AgainCalls gets all the calls that were made to Again.
@@ -453,10 +465,10 @@ func (mock *AgentMock) Again(program string) string {
 //
 //	len(mockedAgent.AgainCalls())
 func (mock *AgentMock) AgainCalls() []struct {
-	Program string
+	Args []string
 } {
 	var calls []struct {
-		Program string
+		Args []string
 	}
 	mock.lockAgain.RLock()
 	calls = mock.calls.Again
@@ -497,6 +509,38 @@ func (mock *AgentMock) AnswerCalls() []struct {
 	mock.lockAnswer.RLock()
 	calls = mock.calls.Answer
 	mock.lockAnswer.RUnlock()
+	return calls
+}
+
+// AsksTrust calls AsksTrustFunc.
+func (mock *AgentMock) AsksTrust(text string) bool {
+	if mock.AsksTrustFunc == nil {
+		panic("AgentMock.AsksTrustFunc: method is nil but Agent.AsksTrust was just called")
+	}
+	callInfo := struct {
+		Text string
+	}{
+		Text: text,
+	}
+	mock.lockAsksTrust.Lock()
+	mock.calls.AsksTrust = append(mock.calls.AsksTrust, callInfo)
+	mock.lockAsksTrust.Unlock()
+	return mock.AsksTrustFunc(text)
+}
+
+// AsksTrustCalls gets all the calls that were made to AsksTrust.
+// Check the length with:
+//
+//	len(mockedAgent.AsksTrustCalls())
+func (mock *AgentMock) AsksTrustCalls() []struct {
+	Text string
+} {
+	var calls []struct {
+		Text string
+	}
+	mock.lockAsksTrust.RLock()
+	calls = mock.calls.AsksTrust
+	mock.lockAsksTrust.RUnlock()
 	return calls
 }
 
@@ -773,23 +817,23 @@ func (mock *AgentMock) InteractiveCalls() []struct {
 }
 
 // Launcher calls LauncherFunc.
-func (mock *AgentMock) Launcher(ctx context.Context, program string, limits func(ctx context.Context) (agent.Limits, error)) (string, error) {
+func (mock *AgentMock) Launcher(ctx context.Context, args []string, limits func(ctx context.Context) (agent.Limits, error)) (string, error) {
 	if mock.LauncherFunc == nil {
 		panic("AgentMock.LauncherFunc: method is nil but Agent.Launcher was just called")
 	}
 	callInfo := struct {
-		Ctx     context.Context
-		Program string
-		Limits  func(ctx context.Context) (agent.Limits, error)
+		Ctx    context.Context
+		Args   []string
+		Limits func(ctx context.Context) (agent.Limits, error)
 	}{
-		Ctx:     ctx,
-		Program: program,
-		Limits:  limits,
+		Ctx:    ctx,
+		Args:   args,
+		Limits: limits,
 	}
 	mock.lockLauncher.Lock()
 	mock.calls.Launcher = append(mock.calls.Launcher, callInfo)
 	mock.lockLauncher.Unlock()
-	return mock.LauncherFunc(ctx, program, limits)
+	return mock.LauncherFunc(ctx, args, limits)
 }
 
 // LauncherCalls gets all the calls that were made to Launcher.
@@ -797,14 +841,14 @@ func (mock *AgentMock) Launcher(ctx context.Context, program string, limits func
 //
 //	len(mockedAgent.LauncherCalls())
 func (mock *AgentMock) LauncherCalls() []struct {
-	Ctx     context.Context
-	Program string
-	Limits  func(ctx context.Context) (agent.Limits, error)
+	Ctx    context.Context
+	Args   []string
+	Limits func(ctx context.Context) (agent.Limits, error)
 } {
 	var calls []struct {
-		Ctx     context.Context
-		Program string
-		Limits  func(ctx context.Context) (agent.Limits, error)
+		Ctx    context.Context
+		Args   []string
+		Limits func(ctx context.Context) (agent.Limits, error)
 	}
 	mock.lockLauncher.RLock()
 	calls = mock.calls.Launcher
@@ -1104,19 +1148,19 @@ func (mock *AgentMock) RecordCalls() []struct {
 }
 
 // Runs calls RunsFunc.
-func (mock *AgentMock) Runs(program string) bool {
+func (mock *AgentMock) Runs(args []string) bool {
 	if mock.RunsFunc == nil {
 		panic("AgentMock.RunsFunc: method is nil but Agent.Runs was just called")
 	}
 	callInfo := struct {
-		Program string
+		Args []string
 	}{
-		Program: program,
+		Args: args,
 	}
 	mock.lockRuns.Lock()
 	mock.calls.Runs = append(mock.calls.Runs, callInfo)
 	mock.lockRuns.Unlock()
-	return mock.RunsFunc(program)
+	return mock.RunsFunc(args)
 }
 
 // RunsCalls gets all the calls that were made to Runs.
@@ -1124,10 +1168,10 @@ func (mock *AgentMock) Runs(program string) bool {
 //
 //	len(mockedAgent.RunsCalls())
 func (mock *AgentMock) RunsCalls() []struct {
-	Program string
+	Args []string
 } {
 	var calls []struct {
-		Program string
+		Args []string
 	}
 	mock.lockRuns.RLock()
 	calls = mock.calls.Runs

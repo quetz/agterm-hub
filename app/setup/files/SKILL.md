@@ -9,8 +9,8 @@ description: Look up the tasks of agterm-hub, the page where the user gives work
 
 The page of one agterm window: each task is work one session did or does for the user. Read it to know what was done
 before. Add a session only when the user asks to put, show or track it there. `/agterm-hub` alone, with no other words,
-asks for that too, but only in an agent session in the left pane that has no task from agterm-hub yet; anywhere else list the
-newest tasks.
+asks for that too, but only in a Claude Code session in the left pane that has no task from agterm-hub yet; anywhere else
+list the newest tasks.
 
 ## Look up tasks
 
@@ -48,7 +48,7 @@ The session keeps its own way of working; the page shows where it stands and pas
 ```
 
 The name is one line of up to 80 characters in single quotes: letters, digits, spaces and `. , : # / ( ) + -`, with no
-apostrophe. Only the agent in the left pane can add its own session.
+apostrophe. Only Claude Code in the left pane can add its own session.
 
 - **It prints a task and how to report**: follow that text from here on, progress included: the page shows these reports
   and the latest reply, not the log. Adding the session again gives the same task and renames it: do that when the work

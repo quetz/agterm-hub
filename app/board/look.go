@@ -11,7 +11,6 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
-	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -99,17 +98,11 @@ func (w *Window) agent(s *agterm.Session, slot string) screen.Agent {
 // hub knows by its dialogs alone.
 func (w *Window) agentIn(s *agterm.Session, slot string) (agent.Agent, screen.Agent) {
 	args := s.Program(slot)
-	name := config.Program(args)
-	if a := w.Agents.Running(name); a != nil {
-		return a, screen.Named(a.Name())
+	if other := w.Settings().Beside(args, w.Home); other != "" {
+		return nil, screen.Named(other)
 	}
-	set := w.Settings()
-	switch {
-	case name == "":
-	case name == "codex" || name == config.ProgramOf(set.Codex):
-		return nil, screen.Codex
-	case name == "agy" || name == config.ProgramOf(set.Agy):
-		return nil, screen.Agy
+	if a := w.Agents.Running(args); a != nil {
+		return a, screen.Named(a.Name())
 	}
 	// whatever the script is called that started it, only an agent has a conversation there
 	if len(args) > 0 && s.Shell(slot) == "" {

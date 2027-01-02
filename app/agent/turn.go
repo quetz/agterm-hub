@@ -105,16 +105,16 @@ type Ask struct {
 
 // Question is one question of a dialog.
 type Question struct {
-	Text    string   `json:"question"`
-	Header  string   `json:"header"`
-	Multi   bool     `json:"multiSelect"`
-	Options []Option `json:"options"`
+	Text    string
+	Header  string
+	Multi   bool
+	Options []Option
 }
 
 // Option is one answer a question offers.
 type Option struct {
-	Label string `json:"label"`
-	About string `json:"description"`
+	Label string
+	About string
 }
 
 // Pending is a question dialog that can be answered from here while it stays usable in its terminal.

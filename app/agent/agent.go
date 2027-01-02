@@ -10,26 +10,26 @@ import "context"
 // Agent is a coding agent that works on tasks and supervises them. A conversation is named by the id the agent gave it,
 // a pane by its id in agterm, and a launcher is the line for a shell that starts the agent. It is safe for concurrent use.
 type Agent interface {
-	Identity
-	Prompter
-	Starter
-	History
-	Live
+	identity
+	prompter
+	starter
+	history
+	live
 }
 
-// Identity tells an agent from the others.
-type Identity interface {
+// identity tells an agent from the others.
+type identity interface {
 	// Name is what the record and the settings call it, such as claude.
 	Name() string
-	// Runs tells whether a program is this agent, by the base name of its file.
-	Runs(program string) bool
+	// Runs tells whether a process is this agent, by its arguments with the program first. None are a shell alone.
+	Runs(args []string) bool
 	// Interactive tells whether a command that says it came from this entrypoint is from an agent that somebody can see at
 	// work, and not from one that runs without a terminal.
 	Interactive(entrypoint string) bool
 }
 
-// Prompter says what only this agent has to know, beside the texts that all of them read.
-type Prompter interface {
+// prompter says what only this agent has to know, beside the texts that all of them read.
+type prompter interface {
 	// AddPrompt stands at the end of what an agent reads for a role, "" for nothing.
 	AddPrompt(role Role) string
 	// SkillUse tells whether a text calls a skill in the way of this agent, and how it runs one, "" when it knows that.
@@ -46,25 +46,28 @@ const (
 	Chatting                // as the subagent of a supervisor that answers in one chat
 )
 
-// Starter starts an agent, for new work or to go on with a conversation.
-type Starter interface {
+// starter starts an agent, for new work or to go on with a conversation.
+type starter interface {
 	// Command is the line for a shell that starts the agent.
 	Command(l Launch) string
-	// Launcher is what starts new work beside a program of a pane, "" for none. limits is asked only when it can change the
-	// choice, and nil without any.
-	Launcher(ctx context.Context, program string, limits func(ctx context.Context) (Limits, error)) (string, error)
-	// Again is the command that starts anew what runs as this program, "" when that is not this agent.
-	Again(program string) string
+	// Launcher is what starts new work beside the process of a pane, by its arguments, none for no process. limits is asked
+	// only when it can change the choice, and nil without any.
+	Launcher(ctx context.Context, args []string, limits func(ctx context.Context) (Limits, error)) (string, error)
+	// Again is the command that starts anew what runs with these arguments, "" when that is not this agent, or when they do
+	// not say which of its commands it was.
+	Again(args []string) string
 	// Instead is where new work goes for each account that is full, by their names.
 	Instead(l Limits) map[string]string
 	// Supervisor is how to start one that supervises, with its instructions. had is the launcher of the one before.
 	Supervisor(had string, b Brief) (Supervisor, error)
 	// Readiness is how far an agent that was just started has come, by its terminal.
 	Readiness(ctx context.Context, t Terminal) (Readiness, error)
+	// AsksTrust tells whether the text of a screen is its question whether to trust its folder.
+	AsksTrust(text string) bool
 }
 
-// History is what the conversations of an agent say.
-type History interface {
+// history is what the conversations of an agent say.
+type history interface {
 	// Turn is the last turn of a conversation, an empty one before the first. typed is for when it matters what the user
 	// wrote last, which can take a longer look back.
 	Turn(conversation string, typed bool) (Turn, error)
@@ -83,9 +86,9 @@ type History interface {
 	Folder(conversation string) (string, error)
 }
 
-// Live is what the running agents say, and the way a message or an answer gets to one. Which message goes out, and when
+// live is what the running agents say, and the way a message or an answer gets to one. Which message goes out, and when
 // it is tried again, is for the hub to decide.
-type Live interface {
+type live interface {
 	// Conversation is the one in a pane, "" while none is known.
 	Conversation(pane string) string
 	// Listens tells whether a pane that was just started takes its first message.

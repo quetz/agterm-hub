@@ -135,10 +135,11 @@ func (w *Window) runs(ctx context.Context, c Call, cmd verb) (string, error) {
 	return cmd.run(w, ctx, c)
 }
 
-// isBoss tells whether the supervisor calls, or a subagent of it, which has its conversation.
+// isBoss tells whether the supervisor calls, or a subagent of it, which has its conversation. Whether another conversation
+// has replaced that is for speaksFor.
 func (w *Window) isBoss(c Call) bool {
 	return c.Caller.Session == w.Hub.Session && c.Caller.Pane == w.Hub.Pane && c.Agent == w.Hub.Agent &&
-		c.Caller.Conversation != "" && !replaced(w.boss(), c.Caller) && w.boss().Interactive(c.Entrypoint)
+		c.Caller.Conversation != "" && w.boss().Interactive(c.Entrypoint)
 }
 
 // replaced tells whether another conversation is known to have taken the place of the caller's. While none is known, as

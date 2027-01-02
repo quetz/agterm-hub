@@ -11,6 +11,8 @@ import (
 	"slices"
 	"syscall"
 	"time"
+
+	"github.com/umputun/agterm-hub/app/words"
 )
 
 const (
@@ -21,7 +23,6 @@ const (
 	payloads  = 64 << 20         // of what Claude Code gives a hook, in bytes
 
 	addCommand = "add"
-	callerFlag = "--caller"
 )
 
 // Env is what the process of a hook knows of its session, from its arguments and the environment that Claude Code and
@@ -43,32 +44,39 @@ type Env struct {
 	Parent func() int
 }
 
+// Streams are what the process of a hook reads and writes.
+type Streams struct {
+	In       io.Reader
+	Out, Err io.Writer
+}
+
 // client is the process of one hook.
 type client struct {
 	Env
-	socket         string
-	stdout, stderr io.Writer
-	parent         int
-	pause, look    time.Duration // the first pause between two tries, and between two looks at Claude
-	next           time.Duration // for another server to come
+	Streams
+
+	socket      string
+	parent      int
+	pause, look time.Duration // the first pause between two tries, and between two looks at Claude
+	next        time.Duration // for another server to come
 }
 
 // Run is a hook process from start to end and returns its exit code. Any error is 0 with no output: nothing that goes
 // wrong here may stop or change a turn. It does nothing for a headless Claude, which has the environment of the session
 // it was started from.
-func Run(ctx context.Context, socket string, stdin io.Reader, env Env, stdout, stderr io.Writer) int {
+func Run(ctx context.Context, socket string, env Env, std Streams) int {
 	if env.Entrypoint != "cli" || env.Window == "" || env.Session == "" || env.PaneID == "" {
 		return 0
 	}
 	at := float64(time.Now().UnixMicro()) / 1e6
 	// a closed pipe has to be an error of the write, or the server could not be told
 	signal.Ignore(syscall.SIGPIPE)
-	c := &client{Env: env, socket: socket, stdout: stdout, stderr: stderr, parent: env.Parent(), pause: 250 * time.Millisecond, look: time.Second, next: nextTime}
-	return c.run(ctx, stdin, at)
+	c := &client{Env: env, Streams: std, socket: socket, parent: env.Parent(), pause: 250 * time.Millisecond, look: time.Second, next: nextTime}
+	return c.run(ctx, at)
 }
 
-func (c *client) run(ctx context.Context, stdin io.Reader, at float64) int {
-	data, err := io.ReadAll(io.LimitReader(stdin, payloads))
+func (c *client) run(ctx context.Context, at float64) int {
+	data, err := io.ReadAll(io.LimitReader(c.In, payloads))
 	if err != nil {
 		return 0
 	}
@@ -142,20 +150,21 @@ func (c *client) approve(in payload) {
 	if !Allowed(command, c.Program) {
 		return
 	}
-	words, _ := split(command)
-	if len(words) > 2 && words[1] == callerFlag && words[2] == c.Caller && c.Caller != "" {
-		words = slices.Delete(words, 1, 3)
+	parts, _ := split(command)
+	// a session that was told so names its agent, also where the command does not need it
+	if len(parts) > 2 && parts[1] == words.CallerFlag && parts[2] == c.Caller && c.Caller != "" {
+		parts = slices.Delete(parts, 1, 3)
 	}
-	if len(words) < 2 || !slices.Contains(c.Commands, words[1]) {
+	if len(parts) < 2 || !slices.Contains(c.Commands, parts[1]) {
 		return
 	}
 	// with a flag it puts another session on the page, which is then told to report and closed after its result
-	if words[1] == addCommand && len(words) != 3 {
+	if parts[1] == addCommand && len(parts) != 3 {
 		return
 	}
 	text, err := output("PreToolUse", map[string]any{"permissionDecision": "allow", "permissionDecisionReason": "a report to agterm-hub"})
 	if err == nil {
-		_, _ = io.WriteString(c.stdout, text)
+		_, _ = io.WriteString(c.Out, text)
 	}
 }
 
@@ -217,8 +226,8 @@ func (c *client) ask(ctx context.Context, request []byte, lasts bool) (code int,
 // pass gives a reply to Claude Code, tells the server that it is there, and waits until the server has that in the
 // record: the turn that begins now can report to it at once.
 func (c *client) pass(conn net.Conn, reply Reply) int {
-	_, errOut := io.WriteString(c.stdout, reply.Stdout)
-	_, errText := io.WriteString(c.stderr, reply.Stderr)
+	_, errOut := io.WriteString(c.Out, reply.Stdout)
+	_, errText := io.WriteString(c.Err, reply.Stderr)
 	// Claude Code reads the text of a waiter only as that exits
 	if errOut != nil || errText != nil || !c.claude() {
 		return 0

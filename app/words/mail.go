@@ -13,7 +13,6 @@ const (
 	Later  = "The user also wrote this to the earlier session. It is a record: ask again before anything approved there."
 )
 
-// skill finds a /name that is no path and no part of an address.
 // breaks are all characters an agent can take for the end of a line.
 var breaks = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\v", "\n", "\f", "\n", "\x1c", "\n", "\x1d", "\n", "\x1e", "\n",
 	"\u0085", "\n", "\u2028", "\n", "\u2029", "\n")

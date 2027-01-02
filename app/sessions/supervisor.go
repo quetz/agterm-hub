@@ -64,8 +64,14 @@ func (c *Center) had() (agent.Supervisor, bool) {
 
 // runs tells whether the left pane has the agent that supervises, also one whose command the settings no longer have.
 func (c *Center) runs(had agent.Supervisor, node agterm.Session) bool {
-	name := program(node, agterm.Left)
-	return c.agent().Runs(name) || name != "" && name == config.ProgramOf(had.Command)
+	args := node.Program(agterm.Left)
+	if c.agent().Runs(args) {
+		return true
+	}
+	// Codex or agy can have the same program, and then the command that fits better counts
+	set, home := c.sessions.p.Settings(), c.sessions.p.Home
+	set.SupervisorCommand = had.Command
+	return config.Fits(had.Command, args, home) > 0 && set.Beside(args, home) == ""
 }
 
 // replace starts the supervisor. Without an error the pane has a new one that is ready, or still the old one.
@@ -152,7 +158,7 @@ func (s *Sessions) NewCenter(ctx context.Context, window, socket string, pressed
 	if err != nil {
 		return store.Hub{}, err //nolint:wrapcheck // it names the agent
 	}
-	launcher, err := with.Launcher(ctx, program(pressed, agterm.Left), nil)
+	launcher, err := with.Launcher(ctx, pressed.Program(agterm.Left), nil)
 	if err != nil {
 		return store.Hub{}, err //nolint:wrapcheck // words for the user
 	}

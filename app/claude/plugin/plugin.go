@@ -21,6 +21,8 @@ import (
 	"github.com/umputun/agterm-hub/app/setup"
 )
 
+//go:generate moq -out mocks/agent.go -pkg mocks -skip-ensure -fmt goimports ../../setup Agent
+
 // name is that of the plugin, its marketplace and its skill.
 const name = "agterm-hub"
 

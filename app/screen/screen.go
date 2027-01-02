@@ -78,9 +78,9 @@ const (
 	Unknown TurnState = "unknown"
 )
 
-// Turn is what a transcript says of the current or last turn.
+// Turn is what a conversation says of the current or last turn.
 type Turn struct {
-	Conversation string // the transcript it is from
+	Conversation string // the id of the one it is from
 	State        TurnState
 	Ended        float64
 	AskID        string // the call of the open question dialog, "" for none
@@ -120,8 +120,8 @@ type Look struct {
 	Task  int64
 	Pane  Pane
 	Agent Agent // "" for a pane with none
-	// Log is the transcript the left pane has to run, "" for a Claude before its first turn. For the right one it only
-	// tells one conversation from the next.
+	// Conversation is the id of the one the left pane has to run, "" for a Claude before its first turn. For the right
+	// one it only tells one conversation from the next.
 	Conversation string
 	// Folder is where the session is: before its first turn a Claude can only be asked whether to trust that.
 	Folder string

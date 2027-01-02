@@ -17,17 +17,7 @@ import (
 	"github.com/umputun/agterm-hub/app/words"
 )
 
-//go:generate moq -out mocks/hooks.go -pkg mocks -skip-ensure -fmt goimports . Hooks
-
 const logExt = ".jsonl"
-
-// Hooks is what the hooks of Claude Code told of the log of a conversation.
-type Hooks interface {
-	// Log is the file it is written to, "" when no hook named one.
-	Log(conversation string) string
-	// Asked is the last question it asked, nil for none.
-	Asked(conversation string) *transcript.Asked
-}
 
 // labels tell the mail of the hub from what the user typed in a session.
 var labels = transcript.Labels{User: words.LabelTyped, Forward: []string{words.LabelForwarded, words.LabelForwardedOnce},
@@ -45,8 +35,7 @@ type Params struct {
 type Agent struct {
 	p      Params
 	logs   *transcript.Reader
-	hooks  Hooks         // nil without a server
-	broker *hooks.Broker // the same
+	broker *hooks.Broker // what the hooks told, nil without a server
 }
 
 // New makes an Agent. With Live it takes up what the last server knew of the running ones.
@@ -54,7 +43,6 @@ func New(p Params) *Agent {
 	a := &Agent{p: p, logs: transcript.New(labels, p.Reported)}
 	if l := p.Live; l != nil {
 		a.broker = hooks.New(hooks.Params{Store: l.Store, Words: l.Words(a), Path: l.Path, Serves: l.Serves, Now: l.Now, After: l.After})
-		a.hooks = a.broker
 	}
 	return a
 }
@@ -62,8 +50,8 @@ func New(p Params) *Agent {
 // Turn is the last turn of a conversation.
 func (a *Agent) Turn(conversation string, typed bool) (agent.Turn, error) {
 	look := transcript.Look{Typed: typed}
-	if a.hooks != nil {
-		look.Asked = a.hooks.Asked(conversation)
+	if a.broker != nil {
+		look.Asked = a.broker.Asked(conversation)
 	}
 	return a.logs.Turn(a.log(conversation), look) //nolint:wrapcheck // it says what it did
 }
@@ -149,8 +137,8 @@ func (a *Agent) log(conversation string) string {
 	if conversation == "" {
 		return ""
 	}
-	if a.hooks != nil {
-		if path := a.hooks.Log(conversation); path != "" {
+	if a.broker != nil {
+		if path := a.broker.Log(conversation); path != "" {
 			return path
 		}
 	}

@@ -66,7 +66,7 @@ func TestSessions_WorkFolderIsTheProjectOrOneOfItsWorktrees(t *testing.T) {
 			conversation := ""
 			if tt.claude != "" {
 				conversation = "abab-1"
-				file(t, filepath.Join(r.p.Home, ".claude", "projects", "app", "abab-1.jsonl"), `{"cwd":"`+tt.claude+`"}`+"\n")
+				r.talks = map[string]talk{"abab-1": {folder: tt.claude}}
 			}
 			assert.Equal(t, tt.want, r.WorkFolder(agterm.Session{Cwd: tt.pane}, store.Task{Agent: "claude", Project: tt.project, Conversation: conversation}))
 		})
