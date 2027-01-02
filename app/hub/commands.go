@@ -80,6 +80,8 @@ func (s *Server) Command(ctx context.Context, r ctl.Request) (string, error) {
 		return "", s.restore(ctx, r.Socket)
 	case Add:
 		return s.add(ctx, r)
+	case Control:
+		return s.control(ctx, r)
 	case Asks:
 		w := s.at(r.Caller.Window)
 		if w == nil {
@@ -89,7 +91,7 @@ func (s *Server) Command(ctx context.Context, r ctl.Request) (string, error) {
 	}
 	w := s.at(r.Caller.Window)
 	if w == nil && s.serves(r.Caller.Window) {
-		return "", store.RefusedError("agterm does not answer agterm-hub right now, so this is not recorded. Run it again in a minute")
+		return "", errAway
 	}
 	if w == nil {
 		return "", errNoHub

@@ -21,7 +21,7 @@ const logExt = ".jsonl"
 
 // labels tell the mail of the hub from what the user typed in a session.
 var labels = transcript.Labels{User: words.LabelTyped, Forward: []string{words.LabelForwarded, words.LabelForwardedOnce},
-	Brief: words.LabelAdded, Notice: words.LabelNotice, Other: []string{words.LabelHub, words.LabelAsk, words.LabelAskOnce}}
+	Brief: words.LabelAdded, Notice: words.LabelNotice, Other: []string{words.LabelHub, words.LabelAsk, words.LabelAskOnce, words.LabelProgram}}
 
 // Params are what an Agent works with.
 type Params struct {

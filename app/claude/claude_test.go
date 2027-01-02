@@ -157,5 +157,5 @@ func TestAgent_SubagentSeen(t *testing.T) {
 
 func TestLabels_HaveTheWordingOfOlderLogs(t *testing.T) {
 	assert.Equal(t, []string{words.LabelForwarded, words.LabelForwardedOnce}, labels.Forward)
-	assert.Subset(t, labels.Other, []string{words.LabelAsk, words.LabelAskOnce})
+	assert.Subset(t, labels.Other, []string{words.LabelAsk, words.LabelAskOnce, words.LabelProgram})
 }

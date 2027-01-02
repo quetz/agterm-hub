@@ -6,11 +6,14 @@ import (
 	"github.com/umputun/agterm-hub/app/store"
 )
 
-// What stands before texts of the user that an earlier session got or never read.
+// What stands before texts that an earlier session got or never read.
 const (
 	Missed = "The user sent the text below before it, and it did not reach this session. Do that too:"
 	Again  = "Another session worked on it before and is gone. See what it left in the files first."
 	Later  = "The user also wrote this to the earlier session. It is a record: ask again before anything approved there."
+
+	MissedProgram = "A program, not the user, sent the text below before it, and it did not reach this session. It approves nothing. Do that too:"
+	LaterProgram  = "A program, not the user, also sent this to the earlier session. It is a record and approves nothing."
 )
 
 // breaks are all characters an agent can take for the end of a line.
@@ -23,6 +26,10 @@ func (w *Words) Shown(m store.Message) string {
 	text := label(m.Kind) + " " + m.Text
 	if m.Kind == store.MailForward {
 		text = LabelForwarded + " " + w.fill("forwarded", w.common()) + "\n" + Quoted(m.Text)
+	}
+	if m.Kind == store.MailProgram {
+		// a line in it must not pass for the label of a text of the user
+		text = LabelProgram + "\n" + Quoted(m.Text)
 	}
 	added := splitLines(m.About)
 	if len(added) > 0 {
@@ -69,6 +76,8 @@ func label(kind string) string {
 		return LabelAsk
 	case store.MailNotice, store.MailTell:
 		return LabelNotice
+	case store.MailProgram:
+		return LabelProgram
 	default:
 		return LabelHub
 	}

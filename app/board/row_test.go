@@ -155,6 +155,49 @@ func TestWindow_APromptBesideAPanelStaysOnThePage(t *testing.T) {
 	})
 }
 
+func TestWindow_APageOverABlockedSessionNeedsTheUser(t *testing.T) {
+	// the row took the script that waited for an answer on its page for a permission prompt
+	inWindow(t, func(b *bench) {
+		task := b.task("fix the lexer")
+		cSplit(b, task)
+		shown := func() []any {
+			r := b.aRow(task)
+			return []any{r.State, r.Dialog, r.Prompt, r.Line}
+		}
+		over := func(page, blocked string) {
+			b.aSession(task, func(s *agtermtest.Session) {
+				s.Overlays = []agtermtest.Overlay{{ID: "O1", Pane: page, Kind: "url", Source: "file:///tmp/plan/page.html"}}
+				s.Status, s.StatusPane = statusBlocked, blocked
+			})
+		}
+		waits := func(blocked string) []any {
+			return []any{rowNeeds, blocked, "", "It waits for you in its session"}
+		}
+
+		over("", left)
+		assert.Equal(t, waits(left), shown())
+		b.aTurn(task).Calls = []agent.Call{{ID: "c", Command: "./ask plan.md"}}
+		assert.Equal(t, waits(left), shown(), "the command that opened it still runs")
+		require.ErrorIs(t, b.bSend(b.bDraft(task.ID, "is it stuck?")), errWaitsThere)
+		over(right, left)
+		assert.Equal(t, []any{rowNeeds, left, "c", "It wants to run: ./ask plan.md"}, shown(), "the page lies beside the blocked pane")
+		b.aTurn(task).Calls = nil
+		over(right, right)
+		assert.Equal(t, waits(right), shown())
+
+		over("", left)
+		b.aAsks(task, "Which size?")
+		assert.Equal(t, []any{rowNeeds, left, "q", "Which size?"}, shown(), "the log tells what it asks")
+		b.aTurn(task).Ask = nil
+
+		b.ends(task, "answer on the page")
+		over("", left)
+		assert.Equal(t, waits(left), shown(), "a script in the background still waits")
+		b.aSession(task, func(s *agtermtest.Session) { s.Status, s.StatusPane = "", "" })
+		assert.NotEqual(t, rowNeeds, b.aRow(task).State, "a page that nobody waits for is only there to read")
+	})
+}
+
 func TestWindow_ATextGoesToATaskUnderAPanel(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		task := b.task("fix the lexer")

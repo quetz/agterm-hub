@@ -219,6 +219,9 @@ func (w *Words) Handed(f From) string {
 	return w.tell(agent.Working, "handed", fromText{w.common(), f})
 }
 
+// FromProgram is Report for a task that a program opened.
+func (w *Words) FromProgram() string { return w.tell(agent.Working, "program", w.common()) }
+
 // Program is the hub as it stands in a command of a session, with the name of the agent that runs it unless that is the
 // usual one.
 func (w *Words) Program() string {
@@ -314,7 +317,7 @@ func (w *Words) samples() map[string]any {
 		"tell": fromText{c, From{Task: 2, Title: "fix the build", Text: "I merge now"}}, "handed": fromText{c, From{Task: 2, Title: "fix the build"}},
 		"neighbor": neighborText{c, Neighbor{Joins: true, Project: "app", Title: "fix the build", Task: 2, Session: "S2", Own: 1}},
 	}
-	for _, name := range []string{"supervisor", "chat", "report", "joined", "followed", "continues", "passed-on", "resumed",
+	for _, name := range []string{"supervisor", "chat", "report", "joined", "followed", "program", "continues", "passed-on", "resumed",
 		"past", "read-all", "neighbor-again", "decide", "autopilot-on", "autopilot-off", "forwarded", "answer-first", "own-task", "skill",
 		"parts/stage", "parts/left", "parts/plan", "parts/confirm", "parts/other-work", "parts/new-task", "parts/commands",
 		"parts/pictures", "parts/outcome", "parts/complete", "parts/answer", "parts/moved"} {

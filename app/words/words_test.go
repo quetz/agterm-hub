@@ -168,7 +168,8 @@ func TestWords_EachAgentReadsItsOwnCommandsAndInstructions(t *testing.T) {
 		for text, role := range map[string]agent.Role{
 			to.Report(): agent.Working, to.Joined(): agent.Working, to.Followed(): agent.Working, to.Continues(): agent.Working,
 			to.PassedOn(): agent.Working, to.TypedItem(it): agent.Working, to.Handed(from): agent.Working,
-			brief.Rules: agent.Supervising, brief.Chats: agent.Chatting,
+			to.FromProgram(): agent.Working,
+			brief.Rules:      agent.Supervising, brief.Chats: agent.Chatting,
 		} {
 			assert.Equal(t, 1, strings.Count(text, "only "+name), text)
 			assert.True(t, strings.HasSuffix(text, fmt.Sprintf("\n\nonly %s, role %d", name, role)), text)

@@ -8,7 +8,7 @@ One program. It is the server, and with other arguments the command that session
 | `app/config` | settings, and the built-in texts the user can replace |
 | `app/words` | fills the texts for the supervisor and the sessions, and says how a text is shown to one |
 | `app/store` | the record in SQLite. The server is its only writer |
-| `app/board` | the tasks of each window: the round, the rows, what the user and the sessions do to a task |
+| `app/board` | the tasks of each window: the round, the rows, what the user, the sessions and programs do to a task |
 | `app/autopilot` | the clock that gives the recommended answer |
 | `app/review` | what an agterm review says, and which of its questions a card can take |
 | `app/forge` | GitHub, GitLab and Gitea: what needs the user there |
@@ -25,7 +25,7 @@ One program. It is the server, and with other arguments the command that session
 | `app/images` | pasted and copied pictures |
 | `app/ctl` | the Unix socket the commands and the hooks use |
 | `app/updates` | looks for a newer release and installs it with Homebrew |
-| `app/hub` | the running server that holds all windows and puts the other packages together |
+| `app/hub` | the running server that holds all windows and puts the other packages together, and the command line of `ctl` |
 | `app/setup` | plans, writes, checks and removes what the hub needs in agterm, the skills, and what each `setup.Agent` asks for. The only agents it names are Codex and Antigravity, for the folders of their skills |
 
 ## Rules

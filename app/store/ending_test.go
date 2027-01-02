@@ -2,6 +2,7 @@ package store
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -163,8 +164,8 @@ func TestStore_ARestartedTaskWaitsForANewSessionWithItsFirstWords(t *testing.T) 
 	e.mustDeliver(e.reply(textFor(task.ID, asked, "yes, push it")))
 	e.reply(textFor(task.ID, asked, "no, wait"))
 	e.endTurn(task.ID, "pushing")
-	e.do(e.Restart(e.ctx(), Again{Task: task.ID, Words: func(later []string, brief string) string {
-		assert.Equal(t, []string{"yes, push it"}, later)
+	e.do(e.Restart(e.ctx(), Again{Task: task.ID, Words: func(later Later, brief string) string {
+		assert.Equal(t, []string{"yes, push it"}, later.User)
 		return "gone, " + brief
 	}}))
 	assert.Equal(t, [][2]string{{"no, wait", ReasonLost}}, reasons(e.failed()))
@@ -192,8 +193,8 @@ func TestStore_WorkContinuedInItsOwnSessionStartsAgainFromThatText(t *testing.T)
 	e.report(KindResult, "fixed", "")
 	e.mustDeliver(e.reply(textFor(task.ID, 0, "now the docs")))
 	e.mustDeliver(e.reply(textFor(task.ID, 0, "in English")))
-	e.do(e.Restart(e.ctx(), Again{Task: task.ID, Brief: "how to go on", Words: func(later []string, brief string) string {
-		assert.Equal(t, []string{"in English"}, later)
+	e.do(e.Restart(e.ctx(), Again{Task: task.ID, Brief: "how to go on", Words: func(later Later, brief string) string {
+		assert.Equal(t, []string{"in English"}, later.User)
 		return brief
 	}}))
 	mail := e.mail()[0]
@@ -371,4 +372,47 @@ func TestStore_ATextInTheBoxOfATaskKeepsItUntilAListShowsItForGood(t *testing.T)
 			}
 		})
 	}
+}
+
+func TestStore_ATaskOfAProgramStartsAgainAsOne(t *testing.T) {
+	e := newEnv(t)
+	task := e.opened()
+	e.mustDeliver(e.waiting())
+	e.program(task.ID, "and the docs")
+	e.mustDeliver(e.waiting())
+	e.mustDeliver(e.reply(textFor(task.ID, 0, "in English")))
+	e.program(task.ID, "too late")
+	e.do(e.Restart(e.ctx(), Again{Task: task.ID, Words: func(later Later, brief string) string {
+		assert.Equal(t, Later{User: []string{"in English"}, Program: []string{"and the docs"}}, later)
+		return brief
+	}}))
+	assert.Equal(t, [][2]string{{"too late", ReasonLost}}, reasons(e.failed()))
+	mail := e.mail()
+	require.Len(t, mail, 1)
+	assert.Equal(t, [3]string{MailProgram, "fix it", "the hook"}, [3]string{mail[0].Kind, mail[0].Text, mail[0].Brief})
+}
+
+func TestStore_ATaskTakenOffTheListLeavesNoTextOfAProgramWaiting(t *testing.T) {
+	e := newEnv(t)
+	task := e.opened()
+	e.program(task.ID, "and the docs")
+	e.do(e.DropTask(e.ctx(), "W1", task.ID, 0))
+	assert.Equal(t, [][2]string{{"fix it", ReasonLost}, {"and the docs", ReasonLost}}, reasons(e.failed()))
+	assert.Empty(t, e.mail())
+	assert.Empty(t, e.lines(Filter{States: []string{StateOpen}}))
+}
+
+func TestStore_ATaskIsTakenOffTheListOnceNoHookShowsATextOfAProgram(t *testing.T) {
+	e := newEnv(t)
+	task := e.opened()
+	e.mustDeliver(e.waiting())
+	e.program(task.ID, "and the docs")
+	mid := e.waiting()
+	d := e.claim(address)
+	dropped := make(chan error, 1)
+	go func() { dropped <- e.DropTask(t.Context(), "W1", task.ID, 0) }()
+	require.Never(t, func() bool { return len(dropped) > 0 }, 50*time.Millisecond, 10*time.Millisecond)
+	e.do(d.Commit(e.ctx(), mid))
+	require.NoError(t, <-dropped)
+	assert.Empty(t, e.failed())
 }

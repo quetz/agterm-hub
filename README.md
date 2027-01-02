@@ -87,14 +87,17 @@ too, and take the terminal button off the list.
 pictures when there is something to see. Pick one or write your own. Permissions, question dialogs and plans of Claude
 Code show in the same way, and your answer goes into the real dialog of the session. A panel open over a session at work,
 such as a script that asks for a password, turns the row orange too once it is out of your sight for 5 seconds, also when
-you opened it yourself. “Answer in its session” takes you there. “2 need you” in the bar leads from one to the next.
+you opened it yourself. A web page does so at once, when the script that opened it marked the pane under it as blocked.
+“Answer in its session” takes you there. “2 need you” in the bar leads from one to the next.
 
 ![An open task that asks how the sign-in error should look, with a picture of before and after and three answers](docs/images/question.png)
 
 **6. Larger decisions are made in the document.** An agent can open a plan, a diff or a draft in the review of agterm
 and pin its questions to the lines they are about. The hub shows that review over itself, where you answer the
 questions and add notes of your own. For a simple one the card in the hub is enough: it has the same questions, each
-with the text it belongs to.
+with the text it belongs to. The page of agterm's older recipe
+[annotate-document](https://github.com/umputun/agterm/tree/master/cookbook/annotate-document#moving-to-the-built-in-reviews)
+is no such review. You answer it in its session, and the recipe says how to move to the reviews.
 
 ![A review over the hub: the agent looked at a PR and asks two questions, each under the paragraph it is about](docs/images/review.png)
 
@@ -228,10 +231,18 @@ place of a built-in one. Seven are meant to be changed:
 You can replace the others as well, but the hub counts on what they say. When a new version has a better text than the
 one you replaced, the hub shows what is new in it. See [texts](docs/texts.md).
 
-**Scripts** connect the hub with what you have. Another program can [bring a task to the front](docs/programs.md), or put
-a session it started into the hub with `agterm-hub add`. A command of yours can run each time a session has taken your
-text. Another one can report the [weekly limits](docs/limits.md) of your accounts, and new tasks can then go to one that
-has room.
+**Scripts** connect the hub with what you have. `agterm-hub ctl` does from a script what the buttons of the page do: it
+lists the tasks as JSON, opens new ones, sends a text to one at work, answers its question, and snoozes, pauses, continues
+and stops them. This one hides all tasks at work for the night:
+
+```sh
+agterm-hub ctl tasks | jq -r '.tasks[] | select(.state == "working" and .snoozed == 0) | .task' | xargs agterm-hub ctl snooze --for 8h
+```
+
+[Control tasks from a script](docs/commands.md) has all commands, what they print and longer examples.
+Another program can also [put a session it started](docs/programs.md) into the hub with `agterm-hub add`. A command of yours
+can run each time a session has taken your text. Another one can report the [weekly limits](docs/limits.md) of your
+accounts, and new tasks can then go to one that has room.
 
 You can leave all of this to an agent. Setup installs a skill, so “add my second Claude account to agterm-hub” in any
 session of Claude Code is enough: the agent finds the setting, changes it and checks the result.

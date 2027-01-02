@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/agterm-hub/app/agent/mocks"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -50,7 +51,9 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(func() { assert.NoError(t, record.Close()) })
 	cfg, err := config.Load(filepath.Join(folder, "config"))
 	require.NoError(t, err)
-	e := &env{t: t, record: record, words: words.New(cfg, program), config: cfg, socket: filepath.Join(short, "s"), folder: folder, after: make(chan store.Message, 100)}
+	reader := &mocks.AgentMock{NameFunc: func() string { return words.Usual },
+		SkillUseFunc: func(text string) (string, bool) { return "as a skill", strings.HasPrefix(text, "/") }}
+	e := &env{t: t, record: record, words: words.New(cfg, program).For(reader), config: cfg, socket: filepath.Join(short, "s"), folder: folder, after: make(chan store.Message, 100)}
 	e.start()
 	t.Cleanup(func() { e.stop() })
 	return e
