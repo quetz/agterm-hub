@@ -11,6 +11,7 @@ const (
 	ReasonStale     = "The task moved on before this was read. Read it again, then send"
 	ReasonCutOff    = "The page was restarted while this answer was on its way"
 	ReasonUnstarted = "Its Claude did not start"
+	ReasonFinished  = "The task finished before it read this"
 )
 
 // other reasons on a line
@@ -40,6 +41,8 @@ const (
 	// and textEarlier before one that ended before a later report
 	textBefore  = "Before your last message:"
 	textEarlier = "Earlier:"
+	// textBeforeProgram is textBefore for the text of a program
+	textBeforeProgram = "Before the last message of a program:"
 )
 
 // refusals that more than one write gives
@@ -52,6 +55,7 @@ const (
 
 	errUnseen    = RefusedError("It said something that is not on the page yet. Press again once you see it")
 	errNoOffer   = RefusedError("That text is not waiting any more")
+	errAnswered  = RefusedError("An answer to it is on its way already")
 	errMoved     = RefusedError("The task finished or moved on meanwhile, so nothing was done")
 	errNoTask    = RefusedError("This conversation has no task from agterm-hub")
 	errNoWork    = RefusedError("This conversation has no open task from agterm-hub")
