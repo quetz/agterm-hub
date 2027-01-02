@@ -190,36 +190,42 @@ func TestWindow_AnAgentIsKnownByItsProgram(t *testing.T) {
 	})
 }
 
-func TestWindow_ACommandInTheHomeFolderIsNoOtherOfItsName(t *testing.T) {
+func TestWindow_TheSideOfThePaneTellsTheAgentsOfOneCommandApart(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		b.Home, b.set.Claude, b.set.Codex = "/home/user", []string{"/opt/bin/work"}, "~/bin/work"
-		assert.Equal(t, screen.Codex, b.agent(&agterm.Session{Foreground: []string{"/home/user/bin/work"}}, left))
-		assert.Equal(t, screen.Claude, b.agent(&agterm.Session{Foreground: []string{"/opt/bin/work"}}, left))
+		for _, tt := range []struct{ boss, codex, agy string }{
+			{"work claude", "work codex", "agy"},
+			{"env ROLE=claude work", "env ROLE=codex work", "agy"},
+			{"/opt/bin/work", "~/bin/work", "agy"},
+			{"work claude", "codex", "work agy"},
+		} {
+			b.set.SupervisorCommand, b.set.Codex, b.set.Agy = tt.boss, tt.codex, tt.agy
+			want := screen.Codex
+			if tt.agy != "agy" {
+				want = screen.Agy
+			}
+			for _, args := range [][]string{{"work"}, {"sh", "/opt/work", "claude"}, {"work", "codex"}} {
+				s := agterm.Session{Foreground: args, SplitForeground: args, Surfaces: []agterm.Surface{{PaneID: "P9", Kind: left}}}
+				assert.Equal(t, screen.Claude, b.agent(&s, left), "%v %v", tt, args)
+				assert.Equal(t, want, b.agent(&s, right), "%v %v", tt, args)
+				assert.True(t, b.has(&s, ""), "%v %v", tt, args)
+			}
+		}
 	})
 }
 
-func TestWindow_WhatTheCommandsLeaveOpenGoesByThePane(t *testing.T) {
+func TestWindow_AnAgentWithACommandOfItsOwnIsKnownInEitherPane(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		b.set.SupervisorCommand, b.set.Codex = "env ROLE=claude work", "env ROLE=codex work"
-		s := agterm.Session{Foreground: []string{"work"}, SplitForeground: []string{"work"}}
-		assert.Equal(t, screen.Claude, b.agent(&s, left))
-		assert.Equal(t, screen.Codex, b.agent(&s, right))
-
-		b.set.SupervisorCommand, b.set.Codex = "work claude", "work codex"
-		s = agterm.Session{Foreground: []string{"work", "other"}, SplitForeground: []string{"work", "other"}}
-		assert.Equal(t, screen.Claude, b.agent(&s, left))
-		assert.Equal(t, screen.Codex, b.agent(&s, right))
-	})
-}
-
-func TestWindow_OneWrapperStartsSeveralAgents(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		b.set.SupervisorCommand, b.set.Codex, b.set.Agy = "work claude", "work codex --fast", "work agy --fast"
-		for name, want := range map[string]screen.Agent{"claude": screen.Claude, "codex": screen.Codex, "agy": screen.Agy} {
-			s := agterm.Session{Foreground: []string{"sh", "/opt/work", name}, SplitForeground: []string{"work", name}}
-			assert.Equal(t, want, b.agent(&s, left), name)
-			assert.Equal(t, want, b.agent(&s, right), name)
-			assert.Equal(t, want == screen.Claude, b.has(&agterm.Session{Foreground: s.Foreground, Surfaces: []agterm.Surface{{PaneID: "P9", Kind: left}}}, ""), name)
+		b.set.Claude, b.set.Codex = []string{"claude", "claude2=~/.claude2"}, "/opt/tools/codex-session.py"
+		for want, all := range map[screen.Agent][][]string{
+			screen.Claude: {{"claude", "codex"}, {"node", "/opt/claude2"}},
+			screen.Codex:  {{"codex", "claude"}, {"python3.13", "/opt/tools/codex-session.py", "resume", "x"}},
+			screen.Agy:    {{"agy"}},
+		} {
+			for _, args := range all {
+				s := agterm.Session{Foreground: args, SplitForeground: args, Surfaces: []agterm.Surface{{PaneID: "P9", Kind: left}}}
+				assert.Equal(t, []screen.Agent{want, want}, []screen.Agent{b.agent(&s, left), b.agent(&s, right)}, "%v", args)
+				assert.Equal(t, want == screen.Claude, b.has(&s, ""), "%v", args)
+			}
 		}
 	})
 }

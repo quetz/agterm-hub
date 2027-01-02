@@ -1,16 +1,16 @@
 ---
 worth: later
-where: app/config/program.go:Fits
+where: app/config/program.go:Program
 added: 2027-01-02
 ---
 # start agents by a named profile and stop guessing from the command line
 
-The hub tells which agent and which account runs in a pane by comparing the arguments of the process with the commands
-of the settings. That stays a guess. A wrapper, a variable, a path only a shell can fill in or an option nobody knows
-hides what runs, and two accounts that differ only in their environment look the same.
+The hub tells which agent and which account runs in a pane by the name of the program there, and by the side of the pane
+where one command starts two agents. Two accounts that differ only in their options or their environment look the same,
+and so do Claude Code and Codex behind one wrapper in the same pane.
 
-It also takes other programs for an agent. With `node $(which boss)` in the settings the hub cannot know the script, so
-each script that runs with node counts as that agent unless another command fits it better.
+It also takes other programs for an agent. The script behind a program counts as well, so an editor with a file called
+`claude` looks like one.
 
 **The way to go** is a built-in launcher, `agterm-hub run PROFILE`, and it is the one way to start an agent the hub
 manages.

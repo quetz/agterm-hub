@@ -112,7 +112,7 @@ func TestWindow_ASessionThatAddsItselfKeepsItsAgent(t *testing.T) {
 	})
 }
 
-// regression: a session added again before agterm named its program got a second task
+// regression: a session added again while agterm names no program in it got a second task
 func TestWindow_ASessionWhoseProgramIsNotKnownYetKeepsItsTask(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -122,7 +122,8 @@ func TestWindow_ASessionWhoseProgramIsNotKnownYetKeepsItsTask(t *testing.T) {
 	}{
 		{"claude", "claude", "C9", "", true, []string{"claude", "C9"}},
 		{"another agent", "robot", "robot/side", "", true, []string{"robot", "robot/side"}},
-		{"its agent ended", "robot", "robot/side", "zsh", true, []string{"claude", ""}},
+		{"its agent is suspended", "robot", "robot/side", "zsh", true, []string{"robot", "robot/side"}},
+		{"a shell alone", "robot", "", "zsh", true, []string{"claude", ""}},
 		{"no conversation", "robot", "", "", true, []string{"claude", ""}},
 		{"no pane", "robot", "robot/side", "", false, []string{"claude", ""}},
 	} {

@@ -186,8 +186,9 @@ func (b *bench) stub() {
 	b.coder = b.anAgent("claude", b.talks)
 	b.coder.RecordFunc = func(conversation string) string { return "/logs/" + conversation + ".jsonl" }
 	b.coder.RunsFunc = func(args []string) bool {
-		return config.Fits(b.set.SupervisorCommand, args, b.Home).Any() || config.Program(args) == "claude" ||
-			slices.ContainsFunc(b.set.Accounts(""), func(a config.Account) bool { return config.Fits(a.Line, args, b.Home).Any() })
+		name := b.set.Program(args)
+		return name != "" && (name == "claude" || name == config.NameOf(b.set.SupervisorCommand) ||
+			slices.ContainsFunc(b.set.Accounts(""), func(a config.Account) bool { return a.Name == name }))
 	}
 	b.robot = b.anAgent("robot", b.robots)
 	b.dialogs = &mocks.DialogsMock{

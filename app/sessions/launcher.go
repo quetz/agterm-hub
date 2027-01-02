@@ -11,7 +11,7 @@ import (
 // than works in the left pane.
 func (s *Sessions) peer(node agterm.Session) string {
 	set, args := s.p.Settings(), node.Program(agterm.Right)
-	switch set.Beside(args, s.p.Home, true) {
+	switch set.Beside(args) {
 	case "codex":
 		return set.Codex
 	case "agy":

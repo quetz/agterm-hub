@@ -2,7 +2,6 @@ package sessions
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -11,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agterm"
-	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/sessions/mocks"
 )
 
@@ -89,45 +87,14 @@ func TestSite_ReadyWaitsForTheInputBox(t *testing.T) {
 	}
 }
 
-func TestSite_ReadyIsNotAnotherAgentOfTheSameWrapper(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		_, w := play(pane{runs: []string{"work", "codex"}, screen: box, column: 2})
-		s := start()
-		s.agent = anAgent(func() config.Settings { return config.Settings{Claude: []string{"work claude"}, Codex: "work codex"} })
-		require.ErrorContains(t, w.ready(t.Context(), s), "the supervisor was not ready within 30 seconds")
-	})
-}
-
 func TestStarting_NoCommandIsMissingWhenItsNameCannotBeRead(t *testing.T) {
 	s := starting{command: "claude 'x"}
 	require.NoError(t, s.missing(agterm.Session{LeftShell: "zsh"}, "zsh: command not found: motd\n"))
 }
 
-func TestStarting_NamesTheInterpreterOrTheScriptThatIsMissing(t *testing.T) {
+func TestStarting_NamesTheCommandThatIsMissing(t *testing.T) {
 	s, shell := starting{command: "node /opt/tools/cli.js --supervise"}, agterm.Session{LeftShell: "zsh"}
 	require.ErrorContains(t, s.missing(shell, "zsh: command not found: node\n"), "there is no command node in your shell")
-	says := func(module string) string {
-		return "node:internal/modules/cjs/loader:1228\n  throw err;\n  ^\n\nError: Cannot find module '" + module + "'\n    at node:internal/main/run_main_module:36:49 {\n" +
-			"  code: 'MODULE_NOT_FOUND',\n  requireStack: []\n}\n"
-	}
-	require.ErrorContains(t, s.missing(shell, says("/opt/tools/cli.js")), "there is no command cli.js in your shell")
-	for _, other := range []string{"node-fetch", "cli.js", "./cli.js", "/opt/node/lib.js", "/opt/other/cli.js", "/opt/tools/cli.js/lib", "/opt/tools/my-cli.js"} {
-		require.NoError(t, s.missing(shell, says(other)), other)
-	}
-	for _, command := range []string{"node ~/tools/cli.js", "node --no-warnings tools/cli.js", "node ./tools/cli.js"} {
-		s.command = command
-		require.ErrorContains(t, s.missing(shell, says("/home/user/tools/cli.js")), "there is no command cli.js in your shell", command)
-		require.NoError(t, s.missing(shell, says("/home/user/other/cli.js")), command)
-	}
-	for command, script := range map[string]string{"node .tools/cli.js": "/home/user/.tools/cli.js", "node ~/.cli.js": "/home/user/.cli.js",
-		"node --require /opt/other/cli.js /opt/tools/cli.js": "/opt/tools/cli.js"} {
-		s.command = command
-		require.ErrorContains(t, s.missing(shell, says(script)), "there is no command "+filepath.Base(script)+" in your shell", command)
-		require.NoError(t, s.missing(shell, says("/home/user/tools/cli.js")), command)
-		require.NoError(t, s.missing(shell, says("/opt/other/cli.js")), command)
-	}
-	s.command = "node $(which boss)"
-	require.NoError(t, s.missing(shell, says("/opt/node")))
 	require.NoError(t, s.missing(shell, "zsh: command not found: motd\n"))
 	require.NoError(t, s.missing(agterm.Session{}, "zsh: command not found: node\n"))
 }

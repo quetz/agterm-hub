@@ -94,7 +94,7 @@ func TestAgent_AsksTrustGoesByTheTextAlone(t *testing.T) {
 
 func TestAgent_KnowsTheAccountOfAProgram(t *testing.T) {
 	a := with(config.Settings{Claude: []string{"work=~/.work", "claude2 --fast = ~/.claude2", "node /opt/tools/cli.js=~/.cli"},
-		SupervisorCommand: "python3 /opt/boss", PermissionMode: "plan"})
+		SupervisorCommand: "/opt/boss", PermissionMode: "plan"})
 	for _, tt := range []struct {
 		name         string
 		args         []string
@@ -105,10 +105,9 @@ func TestAgent_KnowsTheAccountOfAProgram(t *testing.T) {
 		{"an account with its arguments", []string{"/bin/sh", "/opt/claude2", "--resume", "x"}, true, "claude2 --fast", "claude2 --fast --permission-mode plan"},
 		{"the program behind any of them", []string{"claude", "-c"}, true, "work", "work --permission-mode plan"},
 		{"a script behind a runtime", []string{"node", "/opt/tools/cli.js", "-c"}, true, "node /opt/tools/cli.js", "node /opt/tools/cli.js --permission-mode plan"},
-		{"the runtime alone", []string{"node"}, false, "work", ""},
-		{"another script of it", []string{"node", "/opt/server.js"}, false, "work", ""},
+		{"another script of it", []string{"node", "/opt/server.js"}, true, "node /opt/tools/cli.js", "node /opt/tools/cli.js --permission-mode plan"},
 		{"the supervisor", []string{"/opt/Python.app/Contents/MacOS/Python", "/opt/boss"}, true, "work", ""},
-		{"another program", []string{"vim", "claude2"}, false, "work", ""},
+		{"another program", []string{"vim", "a.go", "claude2"}, false, "work", ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.runs, a.Runs(tt.args))
@@ -120,41 +119,25 @@ func TestAgent_KnowsTheAccountOfAProgram(t *testing.T) {
 	}
 }
 
-func TestAgent_TellsTheAccountsOfOneProgramApart(t *testing.T) {
-	wrapped := config.Settings{Claude: []string{"claude", "work one=/a", "work two=/b"}, SupervisorCommand: "work boss", Codex: "work codex", PermissionMode: "own"}
-	bare := config.Settings{Claude: []string{"work"}, Codex: "work codex", PermissionMode: "own"}
-	plain := config.Settings{Claude: []string{"claude", "work"}, SupervisorCommand: "work --model opus", PermissionMode: "own"}
-	folders := config.Settings{Claude: []string{"/opt/a/claude=/a", "~/b/claude --fast = /b"}, PermissionMode: "own"}
-	home := config.Settings{Claude: []string{"~/bin/claude=/a", "/opt/bin/claude=/b"}, PermissionMode: "own"}
-	options := config.Settings{Claude: []string{"work --account a=/a", "work --account b=/b"}, PermissionMode: "own"}
-	env := config.Settings{Claude: []string{"A=1 claude=/a", "A=2 claude=/b"}, PermissionMode: "own"}
+func TestAgent_AnAccountIsKnownByItsProgramAlone(t *testing.T) {
+	second := config.Settings{Claude: []string{"claude", "claude2 --add-dir /a=~/.claude2"}, SupervisorCommand: "claude2", PermissionMode: "own"}
+	wrapped := config.Settings{Claude: []string{"claude", "work one=/a", "work two=/b"}, SupervisorCommand: "work boss", PermissionMode: "own"}
 	for _, tt := range []struct {
-		name         string
-		set          config.Settings
-		args         []string
-		runs         bool
-		start, again string
+		name string
+		set  config.Settings
+		args []string
+		want string
 	}{
-		{"the second of a wrapper", wrapped, []string{"/bin/sh", "/opt/work", "two", "--resume", "x"}, true, "work two", "work two"},
-		{"codex behind it", wrapped, []string{"work", "codex"}, false, "claude", ""},
-		{"the supervisor behind it", wrapped, []string{"work", "boss"}, true, "claude", ""},
-		{"something else behind it", wrapped, []string{"work", "other"}, true, "work one", "work one"},
-		{"the supervisor with another option", plain, []string{"work", "--model", "opus"}, true, "work", "work"},
-		{"codex behind an account", bare, []string{"work", "codex"}, false, "work", ""},
-		{"one name in two folders", folders, []string{"node", "/home/user/b/claude"}, true, "~/b/claude --fast", "~/b/claude --fast"},
-		{"the same path outside of the home folder", home, []string{"/opt/bin/claude"}, true, "/opt/bin/claude", "/opt/bin/claude"},
-		{"the one in the home folder", home, []string{"/home/user/bin/claude"}, true, "~/bin/claude", "~/bin/claude"},
-		{"the second by its option", options, []string{"work", "--account", "b"}, true, "work --account b", "work --account b"},
-		{"an account nobody knows", options, []string{"work", "--account", "c"}, true, "work --account a", "work --account a"},
-		{"two that differ in their environment", env, []string{"claude"}, true, "A=1 claude", "A=1 claude"},
+		{"the supervisor on the second account", second, []string{"claude2", "--resume", "x"}, "claude2 --add-dir /a"},
+		{"one program for two accounts", wrapped, []string{"/bin/sh", "/opt/work", "two"}, "work one"},
+		{"the supervisor behind it", wrapped, []string{"work", "boss"}, "work one"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			a := with(tt.set)
-			assert.Equal(t, tt.runs, a.Runs(tt.args))
+			assert.True(t, a.Runs(tt.args))
 			start, err := a.Launcher(t.Context(), tt.args, nil)
 			require.NoError(t, err)
-			assert.Equal(t, tt.start, start)
-			assert.Equal(t, tt.again, a.Again("", tt.args))
+			assert.Equal(t, []string{tt.want, tt.want}, []string{start, a.Again("", tt.args)})
 		})
 	}
 }
@@ -165,8 +148,6 @@ func TestAgent_StartsTheAccountOfThePaneAgain(t *testing.T) {
 	logs := map[string]string{"first": first, "second": second, "gone": filepath.Join(filepath.Dir(second), "gone.jsonl")}
 	const env = "CLAUDE_CONFIG_DIR=~/.claude2 claude"
 	unnamed, named := []string{"claude", env}, []string{"claude", env + "=~/.claude2"}
-	wrapped := []string{"claude", "work one=~/.claude", "work two=~/.claude2"}
-	paths := []string{"/opt/a/claude", "/opt/b/claude=~/.claude2"}
 	for _, tt := range []struct {
 		name     string
 		accounts []string
@@ -181,13 +162,11 @@ func TestAgent_StartsTheAccountOfThePaneAgain(t *testing.T) {
 		{"a log that is gone", named, "P-gone", []string{"claude"}, "claude"},
 		{"a pane nobody knows", named, "P-other", []string{"claude"}, "claude"},
 		{"the program behind a wrapper", []string{"claude", "work=~/.claude2"}, "P-second", []string{"/usr/local/bin/claude"}, "work"},
-		{"a wrapper after another", wrapped, "P-first", []string{"work", "two"}, "work two"},
-		{"a path after another", paths, "P-second", []string{"/opt/a/claude"}, "/opt/a/claude"},
-		{"an argument after another", []string{"claude --fast", "claude2=~/.claude2"}, "P-second", []string{"claude", "--fast"}, "claude --fast"},
-		{"codex after a claude", wrapped, "P-second", []string{"work", "codex"}, ""},
+		{"another account after it", []string{"claude", "claude2=~/.claude2"}, "P-first", []string{"claude2"}, "claude2"},
+		{"another program", named, "P-second", []string{"htop"}, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			set := config.Settings{Claude: tt.accounts, Codex: "work codex", PermissionMode: "plan"}
+			set := config.Settings{Claude: tt.accounts, PermissionMode: "plan"}
 			a := told(t, Params{Settings: func() config.Settings { return set }, Home: home}, logs, "")
 			if tt.want != "" {
 				tt.want += " --permission-mode plan"

@@ -95,22 +95,21 @@ func (w *Window) agent(s *agterm.Session, slot string) screen.Agent {
 }
 
 // agentIn is what runs in a pane of a session. It is nil for one that works on no task, such as a second agent that the
-// hub knows by its dialogs alone.
+// hub knows by its dialogs alone. One command can start both, and then the side of the pane tells which it is.
 func (w *Window) agentIn(s *agterm.Session, slot string) (agent.Agent, screen.Agent) {
 	args := s.Program(slot)
-	if other := w.Settings().Beside(args, w.Home, slot == right); other != "" {
+	a, other := w.Agents.Running(args), w.Settings().Beside(args)
+	if other != "" && (a == nil || slot == right) {
 		return nil, screen.Named(other)
 	}
-	if a := w.Agents.Running(args); a != nil {
-		return a, screen.Named(a.Name())
+	// only an agent of the hub runs its hooks, whatever the script is called that started it
+	if a == nil && len(args) > 0 && s.Shell(slot) == "" {
+		a, _ = w.Agents.In(s.PaneID(slot))
 	}
-	// whatever the script is called that started it, only an agent has a conversation there
-	if len(args) > 0 && s.Shell(slot) == "" {
-		if a, _ := w.Agents.In(s.PaneID(slot)); a != nil {
-			return a, screen.Named(a.Name())
-		}
+	if a == nil {
+		return nil, ""
 	}
-	return nil, ""
+	return a, screen.Named(a.Name())
 }
 
 // workerIn is the agent in the left pane of a session, nil for none that could work on a task.

@@ -31,8 +31,8 @@ What to mind:
 - What the hub remembers of a pane can be old, since another agent can have started there. A program that agterm names
   counts more, and a remembered conversation is never proof that something runs.
 - `left` takes a pane with no program as neither gone nor on another conversation. That has to stay.
-- A session that is added again while a shell has its pane still gets a second task, also when its agent is only
-  suspended. Whether it should get the one it had is to be decided.
+- A session that is added again while a shell has its pane gets the task it had, since its agent can be suspended. One
+  that was killed leaves its conversation behind too, so that alone does not say that it still runs.
 - A session added for the first time before its program is known has its conversation at once, but no agent that runs.
   Whether the tasks beside it are still told of it was not tried.
 - The tests need each state of liveness for more than one agent, the change from not known to each of the others, and an

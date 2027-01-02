@@ -70,10 +70,10 @@ func (c *Center) runs(had agent.Supervisor, node agterm.Session) bool {
 	if c.agent().Runs(args) {
 		return true
 	}
-	// Codex or agy can have the same program, and then the command that fits better counts
-	set, home := c.sessions.p.Settings(), c.sessions.p.Home
+	set := c.sessions.p.Settings()
 	set.SupervisorCommand = had.Command
-	return config.Fits(had.Command, args, home).Any() && set.Beside(args, home, false) == ""
+	name := set.Program(args)
+	return name != "" && name == config.NameOf(had.Command)
 }
 
 // replace starts the supervisor. Without an error the pane has a new one that is ready, or still the old one.

@@ -83,7 +83,7 @@ func anAgent(set func() config.Settings) *agentmocks.AgentMock {
 		if len(accounts) == 0 {
 			return config.Account{}, false, errNoCommand
 		}
-		if i := slices.IndexFunc(accounts, func(a config.Account) bool { return config.Fits(a.Line, args, "").Any() }); i >= 0 {
+		if i := slices.IndexFunc(accounts, func(a config.Account) bool { return a.Name == set().Program(args) }); i >= 0 {
 			return accounts[i], true, nil
 		}
 		return accounts[0], false, nil
@@ -103,7 +103,7 @@ func anAgent(set func() config.Settings) *agentmocks.AgentMock {
 		NameFunc: func() string { return "claude" },
 		RunsFunc: func(args []string) bool {
 			_, ok, _ := find(args)
-			return (ok || config.Fits(set().SupervisorCommand, args, "").Any()) && set().Beside(args, "", false) == ""
+			return ok || set().Program(args) != "" && set().Program(args) == config.NameOf(set().SupervisorCommand)
 		},
 		LauncherFunc: func(ctx context.Context, args []string, limits func(context.Context) (agent.Limits, error)) (string, error) {
 			own, _, err := find(args)

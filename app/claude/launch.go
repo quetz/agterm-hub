@@ -60,42 +60,24 @@ func (a *Agent) Name() string { return Name }
 // Interactive tells whether a command is from a Claude in a terminal. Its subagents have the same entry point.
 func (a *Agent) Interactive(entrypoint string) bool { return entrypoint == "cli" }
 
-// Runs tells whether a process is claude, one of the commands of the settings, or that of the supervisor alone.
+// Runs tells whether a process is claude, or one of the commands of the settings.
 func (a *Agent) Runs(args []string) bool {
 	set := a.p.Settings()
-	if _, ok := a.known(set, args); ok {
-		return true
-	}
-	return config.Fits(set.SupervisorCommand, args, a.p.Home).Any() && set.Beside(args, a.p.Home, false) == ""
+	name := set.Program(args)
+	_, ok := a.known(name)
+	return ok || name != "" && name == config.NameOf(set.SupervisorCommand)
 }
 
-// known finds the accounts whose command fits a process best, in the order of the settings. A plain claude can be the
-// program behind any of them, so all count when it fits none. ok is false for a process that is none of them, as is one
-// with the word of the supervisor where the accounts have others.
-func (a *Agent) known(set config.Settings, args []string) (accounts []config.Account, ok bool) {
-	all, best := set.Accounts(a.p.Home), config.Fit{}
-	for _, own := range all {
-		fit := config.Fits(own.Line, args, a.p.Home)
-		if fit.Compare(best) > 0 {
-			accounts, best = nil, fit
-		}
-		if fit.Any() && fit == best {
-			accounts = append(accounts, own)
-		}
+// known is the account of a program. A plain claude can be behind any of them and counts as the first.
+func (a *Agent) known(program string) (config.Account, bool) {
+	accounts := a.accounts()
+	if i := slices.IndexFunc(accounts, func(own config.Account) bool { return own.Name == program }); i >= 0 {
+		return accounts[i], true
 	}
-	if best.Other() && config.Fits(set.SupervisorCommand, args, a.p.Home).Compare(best) > 0 {
-		return nil, false
+	if len(accounts) == 0 || program != Name {
+		return config.Account{}, false
 	}
-	if !best.Any() {
-		if config.Program(args) != Name {
-			return nil, false
-		}
-		accounts = all
-	}
-	if set.Beside(args, a.p.Home, false) != "" {
-		return nil, false
-	}
-	return accounts, true
+	return accounts[0], true
 }
 
 // Launcher is the account of the process beside the new work, else the first one. Once the week of that is full, it is the
@@ -107,8 +89,8 @@ func (a *Agent) Launcher(ctx context.Context, args []string, limits func(ctx con
 		return "", errNoCommand
 	}
 	own := accounts[0]
-	if fit, ok := a.known(set, args); ok {
-		own = fit[0]
+	if known, ok := a.known(set.Program(args)); ok {
+		own = known
 	}
 	if limits == nil || len(accounts) == 1 {
 		return own.Line, nil
@@ -145,23 +127,20 @@ func (a *Agent) Instead(l agent.Limits) map[string]string {
 	return res
 }
 
-// Again starts the same account anew. What the process says of it counts first, since the hooks can still tell of the one
-// before it in the pane. The conversation decides what that leaves open, and else the first account does.
+// Again starts the same account anew. A plain claude can be behind any of them, and then its conversation tells which.
 func (a *Agent) Again(pane string, args []string) string {
-	set := a.p.Settings()
-	accounts, ok := a.known(set, args)
-	if !ok || len(accounts) == 0 {
+	program := a.p.Settings().Program(args)
+	own, ok := a.known(program)
+	if !ok {
 		return ""
 	}
-	// a command that fits no better than the bare name says nothing, as each of them can end up as a plain claude
-	if config.Fits(accounts[0].Line, args, a.p.Home).Compare(config.Fits(Name, args, a.p.Home)) <= 0 {
-		accounts = append(accounts, set.Accounts(a.p.Home)...)
+	line := own.Line
+	if program == Name {
+		if lines := a.Launchers(a.Conversation(pane)); len(lines) > 0 && !slices.Contains(lines, line) {
+			line = lines[0]
+		}
 	}
-	own, lines := accounts[0], a.Launchers(a.Conversation(pane))
-	if i := slices.IndexFunc(accounts, func(other config.Account) bool { return slices.Contains(lines, other.Line) }); i >= 0 {
-		own = accounts[i]
-	}
-	return a.Command(agent.Launch{Launcher: own.Line})
+	return a.Command(agent.Launch{Launcher: line})
 }
 
 // supervises is what starts the supervisor: its own command, else on the account it had, else with the first one.

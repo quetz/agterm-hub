@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -25,8 +24,6 @@ const (
 
 var (
 	notFound = regexp.MustCompile(`(?i)not found|unknown command|no such file`)
-	// noModule is what node says of its script and of what that needs, with the full path for the script
-	noModule = regexp.MustCompile(`^Error: Cannot find module '(/.+)'\s*$`)
 )
 
 // starting is the supervisor from its start until its input box is on the screen.
@@ -153,49 +150,16 @@ func (s *starting) missing(node agterm.Session, text string) error {
 	if node.Shell(agterm.Left) == "" {
 		return nil
 	}
-	words := config.Command(s.command)
-	if len(words) == 0 {
+	name := config.NameOf(s.command)
+	if name == "" {
 		return nil
 	}
-	// for a command such as node /opt/cli.js either of the two can be missing: the shell then names node, and node the script
-	names, script := []string{filepath.Base(words[0])}, config.ProgramPath(words)
-	if script == words[0] {
-		script = ""
-	}
-	if script != "" {
-		names = append(names, filepath.Base(script))
-	}
 	for line := range strings.Lines(text) {
-		if m := noModule.FindStringSubmatch(line); len(m) > 1 && script != "" && isScript(script, m[1]) {
-			return noCommand(filepath.Base(script))
-		}
-		if !notFound.MatchString(line) {
-			continue
-		}
-		for _, name := range names {
-			if !strings.Contains(line, name) {
-				continue
-			}
-			return noCommand(name)
+		if strings.Contains(line, name) && notFound.MatchString(line) {
+			return fmt.Errorf("there is no command %s in your shell. Install the agent, or name the command that starts it in the settings of the hub", name)
 		}
 	}
 	return nil
-}
-
-func noCommand(name string) error {
-	return fmt.Errorf("there is no command %s in your shell. Install the agent, or name the command that starts it in the settings of the hub", name)
-}
-
-// isScript tells whether a path is that of the script of a command. One from the home folder or the current one is known by
-// its end alone.
-func isScript(script, path string) bool {
-	if filepath.IsAbs(script) {
-		return filepath.Clean(script) == path
-	}
-	for _, home := range []string{"~/", "$HOME/", "${HOME}/"} {
-		script = strings.TrimPrefix(script, home)
-	}
-	return strings.HasSuffix(path, "/"+filepath.Clean(script))
 }
 
 func (s *starting) late(node agterm.Session) error {

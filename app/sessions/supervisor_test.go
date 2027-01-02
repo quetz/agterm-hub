@@ -99,7 +99,7 @@ func TestCenter_RunningSupervisorIsStartedAgainOnlyWithAnotherSetup(t *testing.T
 		{"at work", "active", "new rules", nil, 0},
 		{"at a dialog", "blocked", "new rules", nil, 0},
 		{"no status", "", "new rules", nil, 0},
-		{"another program", "idle", "new rules", []string{"vim", "/x/claude"}, 0},
+		{"another program", "idle", "new rules", []string{"vim", "a.go", "/x/claude"}, 0},
 		{"new rules", "idle", "new rules", []string{"sh", "/opt/claude"}, 1},
 		{"started with those", "completed", "new rules", nil, 0},
 		{"moved to another account", "idle", "new rules", []string{"claude2"}, 0},
@@ -178,21 +178,19 @@ func TestCenter_SupervisorOfACommandTheSettingsNoLongerHave(t *testing.T) {
 	}
 }
 
-func TestCenter_ASavedCommandIsNoOtherAgentOfItsWrapper(t *testing.T) {
+func TestCenter_ASupervisorIsKnownByTheCommandItWasStartedWith(t *testing.T) {
 	for _, tt := range []struct {
-		had, codex string
-		runs       []string
-		want       bool
+		had  string
+		runs []string
+		want bool
 	}{
-		{"work claude --fast", "work codex", []string{"work", "claude"}, true},
-		{"work claude", "work codex", []string{"work", "codex"}, false},
-		{"work", "work codex", []string{"work", "codex"}, false},
-		{"work claude", "work", []string{"work", "claude"}, true},
+		{"work claude --fast", []string{"sh", "/opt/work", "claude"}, true},
+		{"work claude", []string{"htop"}, false},
+		{"", []string{"htop"}, false},
+		{"work claude", nil, false},
 	} {
-		r := newRig(t)
-		r.set.Codex = tt.codex
 		node := agterm.Session{Foreground: tt.runs}
-		assert.Equal(t, tt.want, r.center(nil).runs(agent.Supervisor{Command: tt.had}, node), "%+v", tt)
+		assert.Equal(t, tt.want, newRig(t).center(nil).runs(agent.Supervisor{Command: tt.had}, node), "%+v", tt)
 	}
 }
 

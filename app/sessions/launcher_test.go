@@ -13,9 +13,7 @@ import (
 
 func TestSessions_StartsTheAgentOfTheRightPaneAfresh(t *testing.T) {
 	plain := config.Settings{Claude: []string{"work", "claude2"}, Codex: "codex2 --fast", Agy: "agy"}
-	wrapped := config.Settings{Claude: []string{"claude"}, SupervisorCommand: "work claude", Codex: "work codex", Agy: "work agy"}
-	optional := config.Settings{Claude: []string{"claude"}, SupervisorCommand: "work claude", Codex: "work codex --fast", Agy: "work agy --fast"}
-	roles := config.Settings{Claude: []string{"claude"}, SupervisorCommand: "env ROLE=claude work", Codex: "env ROLE=codex work", Agy: "agy"}
+	wrapped := config.Settings{Claude: []string{"claude"}, SupervisorCommand: "work claude", Codex: "work codex --fast", Agy: "agy"}
 	script := config.Settings{Claude: []string{"claude"}, Codex: "/opt/tools/codex-session.py", Agy: "agy"}
 	for _, tt := range []struct {
 		name  string
@@ -29,16 +27,10 @@ func TestSessions_StartsTheAgentOfTheRightPaneAfresh(t *testing.T) {
 		{"agy", plain, []string{"agy"}, "agy"},
 		{"one that works on tasks", plain, []string{"sh", "/opt/claude2", "x"}, "claude2 --again"},
 		{"no agent", plain, []string{"htop"}, ""},
-		{"codex behind the wrapper of the supervisor", wrapped, []string{"sh", "/opt/work", "codex", "resume"}, "work codex"},
-		{"agy behind it", wrapped, []string{"work", "agy"}, "work agy"},
-		{"agy without the option of its command", optional, []string{"work", "agy"}, "work agy --fast"},
-		{"codex with another option", optional, []string{"work", "codex", "--other"}, "work codex --fast"},
+		{"codex behind the wrapper of the supervisor", wrapped, []string{"sh", "/opt/work", "codex", "resume"}, "work codex --fast"},
 		{"codex in a framework of python", script, []string{"/opt/Python.app/Contents/MacOS/Python", "/opt/tools/codex-session.py", "resume", "x"}, "/opt/tools/codex-session.py"},
 		{"codex in a python of a version", script, []string{"/usr/bin/python3.13", "/opt/tools/codex-session.py"}, "/opt/tools/codex-session.py"},
-		{"codex that only its environment tells", roles, []string{"work"}, "env ROLE=codex work"},
-		{"codex after an option", wrapped, []string{"work", "-v", "codex"}, "work codex"},
-		{"a prompt after an option", wrapped, []string{"work", "-v", "claude", "codex"}, ""},
-		{"the command of the supervisor", wrapped, []string{"work", "claude", "codex"}, ""},
+		{"a prompt that names codex", plain, []string{"claude2", "codex"}, "claude2 --again"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			settings := func() config.Settings { return tt.set }
