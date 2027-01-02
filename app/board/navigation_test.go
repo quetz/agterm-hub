@@ -213,16 +213,65 @@ func TestWindow_OpenSessionGoesToThePanelThatIsOpenThere(t *testing.T) {
 	}
 }
 
+func TestWindow_OpenSessionGoesToThePageThatWaitsThere(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := b.task("fix the lexer")
+		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) {
+			s.Overlays = []agtermtest.Overlay{{ID: "O1", Kind: "url", Source: "file:///tmp/plan/page.html"}}
+		})
+		b.app.Select(b.hub)
+		b.round()
+		require.NoError(t, b.OpenSession(b.ctx(), task.ID))
+		assert.Len(t, b.center.OpenViewCalls(), 1, "a page to read keeps nobody from looking at the terminal")
+		assert.Equal(t, b.hub, cSelected(b))
+
+		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) { s.Status, s.StatusPane = statusBlocked, left })
+		b.round()
+		require.NoError(t, b.OpenSession(b.ctx(), task.ID))
+		assert.Len(t, b.center.OpenViewCalls(), 1, "agterm would show the session without it")
+		assert.Equal(t, task.Session, cSelected(b))
+
+		b.app.Select(b.hub)
+		b.app.ChangeSession(b.hub, func(s *agtermtest.Session) { s.Left.Lead, s.Mirrors = "follower", 1 })
+		require.ErrorIs(t, b.OpenSession(b.ctx(), task.ID), errPageThere)
+		assert.Equal(t, b.hub, cSelected(b), "the user has the page on another Mac")
+	})
+}
+
+func TestWindow_OpenSessionGoesToThePageInItsPane(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := b.task("fix the lexer")
+		cSplit(b, task)
+		b.app.ChangeSession(task.Session, func(s *agtermtest.Session) {
+			s.Overlays = []agtermtest.Overlay{{ID: "O1", Pane: left}, {ID: "O2", Pane: right, Kind: "url", Source: "file:///tmp/plan/page.html"}}
+			s.Status, s.StatusPane = statusBlocked, right
+		})
+		b.app.Select(b.hub)
+		b.round()
+		require.NoError(t, b.OpenSession(b.ctx(), task.ID))
+		s, _ := b.app.Session(task.Session)
+		assert.Equal(t, []bool{true, true}, []bool{s.Selected, s.SplitFocused}, "a program is open beside the page")
+	})
+}
+
 func TestWindow_OpenSessionKeepsAReviewPutAsideOffThePanel(t *testing.T) {
 	t.Parallel()
-	for _, places := range [][2]string{{left, ""}, {"", left}} {
-		t.Run(places[0]+" under "+places[1], func(t *testing.T) {
+	page := agtermtest.Overlay{ID: "O1", Pane: left, Kind: "url", Source: "file:///tmp/plan/page.html"}
+	for _, tt := range []struct {
+		review string
+		over   agtermtest.Overlay
+	}{{left, agtermtest.Overlay{ID: "O1"}}, {"", agtermtest.Overlay{ID: "O1", Pane: left}}, {"", page}} {
+		t.Run(tt.review+" under "+tt.over.Kind+tt.over.Pane, func(t *testing.T) {
 			inWindow(t, func(b *bench) {
 				task := b.task("fix the lexer")
-				cReview(b, task, agtermtest.Review{Pane: places[0], Later: 5})
+				cReview(b, task, agtermtest.Review{Pane: tt.review, Later: 5})
 				b.app.ChangeSession(task.Session, func(s *agtermtest.Session) {
-					s.Overlays = append(s.Overlays, agtermtest.Overlay{ID: "O1", Pane: places[1]})
+					s.Overlays = append(s.Overlays, tt.over)
+					if tt.over.Kind != "" {
+						s.Status, s.StatusPane = statusBlocked, left
+					}
 				})
+				b.round()
 				b.app.ForgetRequests()
 				require.NoError(t, b.OpenSession(b.ctx(), task.ID))
 				assert.Empty(t, b.app.Requests("review.move"))

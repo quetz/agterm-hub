@@ -77,6 +77,7 @@ type Row struct {
 	Prompt       string          `json:"prompt"` // names what it asks
 	Panel        bool            `json:"panel"`  // a program lies over its session and can wait for input there
 	Review       string          `json:"review"`
+	page         bool
 
 	Decisions *review.Decisions `json:"decisions"`
 	Preview   *review.Preview   `json:"preview"`
@@ -618,7 +619,16 @@ func (w *Window) waits(ctx context.Context, r *Row, t store.Task, s found, turn 
 			r.Prompt, r.Line = id, "It wants to run: "+screen.Visible(command)
 		}
 	}
+	underPage(r, s, turn)
 	return true
+}
+
+// underPage has the row of a pane that is blocked under a page say only that. The status does not tell whether the page
+// set it or an agent that asks under it.
+func underPage(r *Row, s found, turn transcript.Turn) {
+	if _, open := s.PageOver(r.Dialog); open && turn.Ask == nil {
+		r.page, r.Prompt, r.Line = true, "", "It waits for you in its session"
+	}
 }
 
 // seePanel keeps when a program came up over a session that the user does not look at. agterm does not tell who opened it.
