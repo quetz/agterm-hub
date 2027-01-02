@@ -70,9 +70,7 @@ func (c *Center) runs(had agent.Supervisor, node agterm.Session) bool {
 	if c.agent().Runs(args) {
 		return true
 	}
-	set := c.sessions.p.Settings()
-	set.SupervisorCommand = had.Command
-	name := set.Program(args)
+	name := config.Program(args)
 	return name != "" && name == config.NameOf(had.Command)
 }
 

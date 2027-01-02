@@ -94,7 +94,7 @@ func TestAgent_AsksTrustGoesByTheTextAlone(t *testing.T) {
 
 func TestAgent_KnowsTheAccountOfAProgram(t *testing.T) {
 	a := with(config.Settings{Claude: []string{"work=~/.work", "claude2 --fast = ~/.claude2", "node /opt/tools/cli.js=~/.cli"},
-		SupervisorCommand: "/opt/boss", PermissionMode: "plan"})
+		SupervisorCommand: "python3 /opt/boss", PermissionMode: "plan"})
 	for _, tt := range []struct {
 		name         string
 		args         []string
@@ -105,9 +105,10 @@ func TestAgent_KnowsTheAccountOfAProgram(t *testing.T) {
 		{"an account with its arguments", []string{"/bin/sh", "/opt/claude2", "--resume", "x"}, true, "claude2 --fast", "claude2 --fast --permission-mode plan"},
 		{"the program behind any of them", []string{"claude", "-c"}, true, "work", "work --permission-mode plan"},
 		{"a script behind a runtime", []string{"node", "/opt/tools/cli.js", "-c"}, true, "node /opt/tools/cli.js", "node /opt/tools/cli.js --permission-mode plan"},
-		{"another script of it", []string{"node", "/opt/server.js"}, true, "node /opt/tools/cli.js", "node /opt/tools/cli.js --permission-mode plan"},
+		{"the runtime alone", []string{"node"}, false, "work", ""},
+		{"another script of it", []string{"node", "/opt/server.js"}, false, "work", ""},
 		{"the supervisor", []string{"/opt/Python.app/Contents/MacOS/Python", "/opt/boss"}, true, "work", ""},
-		{"another program", []string{"vim", "a.go", "claude2"}, false, "work", ""},
+		{"another program", []string{"vim", "claude2"}, false, "work", ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.runs, a.Runs(tt.args))
@@ -117,6 +118,14 @@ func TestAgent_KnowsTheAccountOfAProgram(t *testing.T) {
 			assert.Equal(t, tt.again, a.Again("", tt.args))
 		})
 	}
+}
+
+func TestAgent_APlainClaudeRunsWithNoCommandSet(t *testing.T) {
+	a := with(config.Settings{})
+	assert.True(t, a.Runs([]string{"claude", "--resume", "x"}))
+	assert.False(t, a.Runs([]string{"vim"}))
+	assert.False(t, a.Runs(nil))
+	assert.Empty(t, a.Again("", []string{"claude"}))
 }
 
 func TestAgent_AnAccountIsKnownByItsProgramAlone(t *testing.T) {

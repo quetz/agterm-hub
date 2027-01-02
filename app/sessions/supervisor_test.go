@@ -99,7 +99,7 @@ func TestCenter_RunningSupervisorIsStartedAgainOnlyWithAnotherSetup(t *testing.T
 		{"at work", "active", "new rules", nil, 0},
 		{"at a dialog", "blocked", "new rules", nil, 0},
 		{"no status", "", "new rules", nil, 0},
-		{"another program", "idle", "new rules", []string{"vim", "a.go", "/x/claude"}, 0},
+		{"another program", "idle", "new rules", []string{"vim", "/x/claude"}, 0},
 		{"new rules", "idle", "new rules", []string{"sh", "/opt/claude"}, 1},
 		{"started with those", "completed", "new rules", nil, 0},
 		{"moved to another account", "idle", "new rules", []string{"claude2"}, 0},

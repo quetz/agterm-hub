@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -150,10 +151,11 @@ func (s *starting) missing(node agterm.Session, text string) error {
 	if node.Shell(agterm.Left) == "" {
 		return nil
 	}
-	name := config.NameOf(s.command)
-	if name == "" {
+	words := config.Command(s.command)
+	if len(words) == 0 {
 		return nil
 	}
+	name := filepath.Base(words[0])
 	for line := range strings.Lines(text) {
 		if strings.Contains(line, name) && notFound.MatchString(line) {
 			return fmt.Errorf("there is no command %s in your shell. Install the agent, or name the command that starts it in the settings of the hub", name)

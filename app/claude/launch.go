@@ -62,16 +62,18 @@ func (a *Agent) Interactive(entrypoint string) bool { return entrypoint == "cli"
 
 // Runs tells whether a process is claude, or one of the commands of the settings.
 func (a *Agent) Runs(args []string) bool {
-	set := a.p.Settings()
-	name := set.Program(args)
+	name := config.Program(args)
+	if name == "" {
+		return false
+	}
 	_, ok := a.known(name)
-	return ok || name != "" && name == config.NameOf(set.SupervisorCommand)
+	return ok || name == Name || name == config.NameOf(a.p.Settings().SupervisorCommand)
 }
 
 // known is the account of a program. A plain claude can be behind any of them and counts as the first.
 func (a *Agent) known(program string) (config.Account, bool) {
 	accounts := a.accounts()
-	if i := slices.IndexFunc(accounts, func(own config.Account) bool { return own.Name == program }); i >= 0 {
+	if i := slices.IndexFunc(accounts, func(own config.Account) bool { return config.NameOf(own.Line) == program }); i >= 0 {
 		return accounts[i], true
 	}
 	if len(accounts) == 0 || program != Name {
@@ -89,7 +91,7 @@ func (a *Agent) Launcher(ctx context.Context, args []string, limits func(ctx con
 		return "", errNoCommand
 	}
 	own := accounts[0]
-	if known, ok := a.known(set.Program(args)); ok {
+	if known, ok := a.known(config.Program(args)); ok {
 		own = known
 	}
 	if limits == nil || len(accounts) == 1 {
@@ -129,7 +131,7 @@ func (a *Agent) Instead(l agent.Limits) map[string]string {
 
 // Again starts the same account anew. A plain claude can be behind any of them, and then its conversation tells which.
 func (a *Agent) Again(pane string, args []string) string {
-	program := a.p.Settings().Program(args)
+	program := config.Program(args)
 	own, ok := a.known(program)
 	if !ok {
 		return ""
