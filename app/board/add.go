@@ -125,13 +125,14 @@ func (w *Window) joining(ctx context.Context, a Adding, s *agterm.Session, l *lo
 }
 
 // joins is the agent in the left pane of a session that is added, with its conversation, nil and "" for none. After a start
-// of agterm a pane has its conversation before its program, and a suspended agent leaves the pane to its shell. Without the
-// conversation the session would get a second task.
+// of agterm a pane has its conversation before its program, and a suspended agent leaves the pane to something else. Without
+// the conversation the session would get a second task.
 func (w *Window) joins(s *agterm.Session) (agent.Agent, string) {
-	if pane := s.PaneID(left); pane != "" && len(s.Program(left)) == 0 {
-		return w.Agents.In(pane)
+	pane := s.PaneID(left)
+	if a, conversation := w.connected(s, left); a != nil || pane == "" {
+		return a, conversation
 	}
-	return w.connected(s, left)
+	return w.Agents.In(pane)
 }
 
 // rebrief asks another agent for the same as the brief that waits. A program can have the name that stands for a person,

@@ -117,15 +117,17 @@ func TestWindow_ASessionWhoseProgramIsNotKnownYetKeepsItsTask(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
 		name, agent, conversation, shell string
+		front                            []string
 		pane                             bool
 		want                             []string
 	}{
-		{"claude", "claude", "C9", "", true, []string{"claude", "C9"}},
-		{"another agent", "robot", "robot/side", "", true, []string{"robot", "robot/side"}},
-		{"its agent is suspended", "robot", "robot/side", "zsh", true, []string{"robot", "robot/side"}},
-		{"a shell alone", "robot", "", "zsh", true, []string{"claude", ""}},
-		{"no conversation", "robot", "", "", true, []string{"claude", ""}},
-		{"no pane", "robot", "robot/side", "", false, []string{"claude", ""}},
+		{"claude", "claude", "C9", "", nil, true, []string{"claude", "C9"}},
+		{"another agent", "robot", "robot/side", "", nil, true, []string{"robot", "robot/side"}},
+		{"its agent is suspended", "robot", "robot/side", "zsh", nil, true, []string{"robot", "robot/side"}},
+		{"Codex in front of it", "robot", "robot/side", "", []string{"codex"}, true, []string{"robot", "robot/side"}},
+		{"a shell alone", "robot", "", "zsh", nil, true, []string{"claude", ""}},
+		{"no conversation", "robot", "", "", nil, true, []string{"claude", ""}},
+		{"no pane", "robot", "robot/side", "", nil, false, []string{"claude", ""}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			inWindow(t, func(b *bench) {
@@ -137,7 +139,7 @@ func TestWindow_ASessionWhoseProgramIsNotKnownYetKeepsItsTask(t *testing.T) {
 				l, err := b.read(b.ctx())
 				require.NoError(t, err)
 				s := l.sessions[id]
-				s.Foreground, s.LeftShell = nil, tt.shell
+				s.Foreground, s.LeftShell = tt.front, tt.shell
 				if !tt.pane {
 					s.Surfaces = nil
 				}

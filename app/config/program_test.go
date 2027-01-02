@@ -11,7 +11,7 @@ func TestProgram(t *testing.T) {
 		"":       {nil, {"sh", "-c", ""}, {"sh", "-c", "env A=1"}},
 		"claude": {{"claude"}, {"/usr/bin/claude", "--resume", "x"}, {"claude", "codex"}, {"claude", "/src/codex"}, {"claude", "-c", "codex stops"}, {"node", "/opt/claude"}},
 		"claude2": {{"/bin/sh", "/usr/local/bin/claude2", "x"}, {"zsh", "-c", "exec env A=1 claude2 --x"}, {"bash", "-c", "node /opt/claude2"}, {"nu", "-c", "claude2"},
-			{"nu", "/opt/claude2"}, {"bun", "bin/claude2"}, {"tcsh", "/opt/claude2"}, {"expect", "/opt/claude2"}, {"/usr/bin/perl5.34", "/opt/claude2"}, {"node", "--inspect", "/opt/claude2", "--x"}, {"bash", "-e", "-c", "claude2 --x"}},
+			{"nu", "/opt/claude2"}, {"bun", "bin/claude2"}, {"tcsh", "/opt/claude2"}, {"expect", "/opt/claude2"}, {"/usr/bin/perl5.34", "/opt/claude2"}, {"ruby3.3", "/opt/claude2"}, {"php", "/opt/claude2"}, {"node", "--inspect", "/opt/claude2", "--x"}, {"bash", "-e", "-c", "claude2 --x"}},
 		"session.py": {{"/opt/Python.app/Contents/MacOS/Python", "/opt/tools/session.py", "resume", "x"}, {"/usr/bin/python3.13", "/opt/tools/session.py"}},
 		"zsh":        {{"/bin/zsh"}, {"zsh", "-l"}},
 		"node":       {{"node"}, {"node", "--inspect"}},

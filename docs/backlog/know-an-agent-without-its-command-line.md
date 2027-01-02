@@ -9,8 +9,8 @@ The hub tells which agent and which account runs in a pane by the name of the pr
 where one command starts two agents. Two accounts that differ only in their options or their environment look the same,
 and so do Claude Code and Codex behind one wrapper in the same pane.
 
-A shell or a runtime such as node is known by the script it runs. The list of these is in `app/config/program.go`, and an
-agent behind any other program is only known once its hooks report.
+A shell or a runtime such as node is known by the script it runs. The list of these is in `app/config/program.go`. Behind
+any other program Claude Code is only known once its hooks report, and Codex and agy are not known at all.
 
 **The way to go** is a built-in launcher, `agterm-hub run PROFILE`, and it is the one way to start an agent the hub
 manages.
