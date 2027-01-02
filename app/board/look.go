@@ -242,6 +242,9 @@ func (w *Window) dialog(t store.Task, s found, turn agent.Turn) screen.Status {
 	res := screen.Status{Look: w.lookAt(t, s.Session, left, s.conversation), Turn: screenTurn(s.conversation, turn),
 		Blocked: s.Status == statusBlocked && w.owner(s.Session) == left, Works: runs(s.Session),
 		Reported: t.Need > 0 || t.Result > 0 || t.Session == w.Hub.Session}
+	if at := s.agent.Prompted(s.conversation); at > 0 && res.Blocked {
+		res.WentOn = turn.WentOn(at)
+	}
 	for _, r := range w.last.Load().rows {
 		if r.Session == t.Session && r.Dialog == left {
 			res.Waited = true
@@ -274,7 +277,7 @@ func screenTurn(conversation string, t agent.Turn) screen.Turn {
 		}
 	}
 	for _, c := range t.Calls {
-		res.Calls = append(res.Calls, screen.Call(c))
+		res.Calls = append(res.Calls, screen.Call{ID: c.ID, Command: c.Command, About: c.About, Asks: c.Asks})
 	}
 	res.Answered = t.Answered
 	return res
@@ -326,7 +329,7 @@ func (w *Window) asks(ctx context.Context, t store.Task, s found, turn agent.Tur
 		return true
 	}
 	_, asks := w.stands(s.Session, turn)
-	return asks && !w.Dialogs.LeftOver(ctx, st)
+	return asks && !w.Dialogs.LeftOver(ctx, st) && !w.panelWaits(s, turn, true)
 }
 
 // obstacle is why the session of a task cannot take a message now, nil when it can.

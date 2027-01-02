@@ -127,6 +127,7 @@ func (in *input) UnmarshalJSON(data []byte) error {
 type call struct {
 	ID    string
 	Name  string
+	At    float64        // when it began
 	Input map[string]any // long texts are cut, but for a command
 }
 
@@ -137,7 +138,7 @@ func (c call) command() string {
 
 // pending is the call as the hub knows it. Another tool can have a field of that name too, which is no shell command.
 func (c call) pending() agent.Call {
-	res := agent.Call{ID: c.ID}
+	res := agent.Call{ID: c.ID, At: c.At}
 	switch c.Name {
 	case toolBash:
 		res.Command = c.command()

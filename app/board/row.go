@@ -75,6 +75,7 @@ type Row struct {
 	Result       int64           `json:"result"`
 	Dialog       string          `json:"dialog"` // the pane that asks
 	Prompt       string          `json:"prompt"` // names what it asks
+	Panel        bool            `json:"panel"`  // a program lies over its session and can wait for input there
 	Review       string          `json:"review"`
 
 	Decisions *review.Decisions `json:"decisions"`
@@ -407,6 +408,7 @@ func (w *Window) liveRow(ctx context.Context, t store.Task, s found, l *look, li
 		}
 	}
 	since(w.reviewClosed, s.ID, slices.ContainsFunc(s.Reviews, func(o agterm.OpenReview) bool { return o.Pane != right }), w.now())
+	w.seePanel(s, l)
 	if err := w.keepSeen(ctx, t, turn); err != nil {
 		return nil, err
 	}
@@ -421,7 +423,7 @@ func (w *Window) liveRow(ctx context.Context, t store.Task, s found, l *look, li
 		r.unanswered = &Said{Text: closedText(turn.Unanswered), At: turn.Ended}
 	}
 	if w.waits(ctx, r, t, s, turn, first) || t.Result > 0 {
-		if r.Dialog == "" || turn.Ask != nil {
+		if r.Dialog == "" && !r.Panel || turn.Ask != nil {
 			return r, nil
 		}
 		w.askedRow(ctx, t, s, r)
@@ -576,16 +578,22 @@ func (w *Window) keepSeen(ctx context.Context, t store.Task, turn agent.Turn) er
 	return nil
 }
 
-// waits puts into the row what the session itself shows the user and waits for: its first review or a dialog.
+// waits puts into the row what the session itself shows the user and waits for: its first review, a panel or a dialog.
 func (w *Window) waits(ctx context.Context, r *Row, t store.Task, s found, turn agent.Turn, first *review.Open) bool {
 	status, _ := w.stands(s.Session, turn)
 	other := status != statusBlocked && s.Status == statusBlocked && s.StatusPane == right
 	asks := other || turn.State != agent.Stopped && (status == statusBlocked || s.Status == statusBlocked) &&
 		!w.Dialogs.LeftOver(ctx, w.dialog(t, s, turn))
+	// before a blocked status, which can be left over from the command that opened the panel
+	panel := w.panelWaits(s, turn, asks)
 	// with the reply of the user on its way, a review put aside is what the session waits for again
-	if first != nil && (!first.Aside() || !asks && (r.Need == 0 || r.Answered)) {
+	if first != nil && (!first.Aside() || !asks && !panel && (r.Need == 0 || r.Answered)) {
 		w.reviewRow(r, *first)
 		r.Blink = !r.Aside
+		return true
+	}
+	if panel {
+		r.State, r.Need, r.Panel, r.Line = rowNeeds, 0, true, "A panel open in its session waits for you"
 		return true
 	}
 	if !asks {
@@ -613,8 +621,37 @@ func (w *Window) waits(ctx context.Context, r *Row, t store.Task, s found, turn 
 	return true
 }
 
+// seePanel keeps when a program came up over a session that the user does not look at. agterm does not tell who opened it.
+func (w *Window) seePanel(s found, l *look) {
+	_, open := s.OpenProgram()
+	hub := l.sessions[w.Hub.Session]
+	// what is selected here says nothing about a user who has the page on another Mac
+	away := hub != nil && hub.LedElsewhere(left)
+	if !open || s.Selected && !away {
+		delete(w.panelSince, s.ID)
+		return
+	}
+	if _, seen := w.panelSince[s.ID]; !seen {
+		w.panelSince[s.ID] = w.now()
+	}
+}
+
+// panelWaits tells whether a program over a session at work can wait for the user. A short one is gone before it counts,
+// and what a pane beside it asks can be answered on the page.
+func (w *Window) panelWaits(s found, turn agent.Turn, asks bool) bool {
+	place, open := s.OpenProgram()
+	if !open || turn.Ask != nil || asks && place != agterm.Whole && place != w.owner(s.Session) {
+		return false
+	}
+	at, seen := w.panelSince[s.ID]
+	return seen && w.now() >= at+panelSeconds && (turn.State == agent.Running || runs(s.Session))
+}
+
 // askedRow has the row say what a prompt asks that the log does not tell for sure.
 func (w *Window) askedRow(ctx context.Context, t store.Task, s found, r *Row) {
+	if r.Dialog == "" {
+		return
+	}
 	keys := w.Dialogs.Keys(ctx, w.promptIn(t, s.Session, r.Dialog))
 	if keys == nil {
 		return

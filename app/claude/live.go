@@ -106,6 +106,14 @@ func (a *Agent) Permissions(conversation string) []agent.Permission {
 	return a.broker.Permissions(conversation)
 }
 
+// Prompted is when the Claude of a conversation last asked for a permission itself.
+func (a *Agent) Prompted(conversation string) float64 {
+	if a.broker == nil {
+		return 0
+	}
+	return a.broker.Prompted(conversation)
+}
+
 // Status is what the hooks of the Claude in the left pane of a session reported last.
 func (a *Agent) Status(session string) string {
 	if a.broker == nil {

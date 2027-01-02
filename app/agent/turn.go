@@ -1,6 +1,9 @@
 package agent
 
-import "errors"
+import (
+	"errors"
+	"slices"
+)
 
 // ErrNotHeld is an answer to a question that does not wait any more: it was answered in its session, or that ended.
 var ErrNotHeld = errors.New("the question is not open here any more")
@@ -46,6 +49,7 @@ type Turn struct {
 	Unanswered []Question      // of a dialog the user closed, which ended the turn
 	Calls      []Call          // the other calls without a result, in the order they began
 	Results    map[string]bool // the ids of the calls that have one
+	ResultAt   float64         // when the newest result of this turn came, 0 for none
 	PRs        []string        // links of the PRs the session opened or wrote to, sorted
 }
 
@@ -60,6 +64,12 @@ func (t Turn) LastTyped() Text {
 // Answered tells whether the call with this id has its result.
 func (t Turn) Answered(id string) bool { return t.Results[id] }
 
+// WentOn is whether what the agent itself waited with at a time is over: a result came since, and no call from before
+// that time is still open. Without the start of its turn such a call can be out of sight.
+func (t Turn) WentOn(at float64) bool {
+	return t.State == Running && t.Ask == nil && at >= t.Started && t.ResultAt > at && !slices.ContainsFunc(t.Calls, func(c Call) bool { return c.At <= at })
+}
+
 // Text is something the user wrote to a session.
 type Text struct {
 	Text string
@@ -70,7 +80,8 @@ type Text struct {
 // Call is a call that has no result yet.
 type Call struct {
 	ID      string
-	Command string // of a shell call, "" for any other
+	At      float64 // when it began
+	Command string  // of a shell call, "" for any other
 	// About is a sentence for a prompt about this call whose screen does not tell what asks, "" when there is none
 	About string
 	// Asks is the only question About belongs to, "" for any

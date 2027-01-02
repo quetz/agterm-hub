@@ -104,6 +104,9 @@ type Live interface {
 	Drop(id string)
 	// Permissions are the commands that wait for one in a conversation, the newest first.
 	Permissions(conversation string) []Permission
+	// Prompted is when the agent of a conversation last asked for a permission itself, 0 when that is not known or a subagent
+	// can ask.
+	Prompted(conversation string) float64
 	// Status is what the agent in the left pane of a session does: active, blocked, completed or idle, "" while nobody knows.
 	Status(session string) string
 }

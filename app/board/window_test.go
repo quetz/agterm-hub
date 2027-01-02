@@ -177,6 +177,7 @@ func (b *bench) anAgent(name string, talks map[string]string) *agentmocks.AgentM
 		PendingFunc:      func(string) (agent.Pending, bool) { return agent.Pending{}, false },
 		DropFunc:         func(string) {},
 		PermissionsFunc:  func(string) []agent.Permission { return nil },
+		PromptedFunc:     func(string) float64 { return 0 },
 		StatusFunc:       func(string) string { return statusIdle },
 	}
 }

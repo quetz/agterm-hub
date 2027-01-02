@@ -70,6 +70,9 @@ import (
 //			PermissionsFunc: func(conversation string) []agent.Permission {
 //				panic("mock out the Permissions method")
 //			},
+//			PromptedFunc: func(conversation string) float64 {
+//				panic("mock out the Prompted method")
+//			},
 //			ReadinessFunc: func(ctx context.Context, t agent.Terminal) (agent.Readiness, error) {
 //				panic("mock out the Readiness method")
 //			},
@@ -160,6 +163,9 @@ type AgentMock struct {
 
 	// PermissionsFunc mocks the Permissions method.
 	PermissionsFunc func(conversation string) []agent.Permission
+
+	// PromptedFunc mocks the Prompted method.
+	PromptedFunc func(conversation string) float64
 
 	// ReadinessFunc mocks the Readiness method.
 	ReadinessFunc func(ctx context.Context, t agent.Terminal) (agent.Readiness, error)
@@ -297,6 +303,11 @@ type AgentMock struct {
 			// Conversation is the conversation argument value.
 			Conversation string
 		}
+		// Prompted holds details about calls to the Prompted method.
+		Prompted []struct {
+			// Conversation is the conversation argument value.
+			Conversation string
+		}
 		// Readiness holds details about calls to the Readiness method.
 		Readiness []struct {
 			// Ctx is the ctx argument value.
@@ -376,6 +387,7 @@ type AgentMock struct {
 	lockNotify       sync.RWMutex
 	lockPending      sync.RWMutex
 	lockPermissions  sync.RWMutex
+	lockPrompted     sync.RWMutex
 	lockReadiness    sync.RWMutex
 	lockRecord       sync.RWMutex
 	lockRuns         sync.RWMutex
@@ -988,6 +1000,38 @@ func (mock *AgentMock) PermissionsCalls() []struct {
 	mock.lockPermissions.RLock()
 	calls = mock.calls.Permissions
 	mock.lockPermissions.RUnlock()
+	return calls
+}
+
+// Prompted calls PromptedFunc.
+func (mock *AgentMock) Prompted(conversation string) float64 {
+	if mock.PromptedFunc == nil {
+		panic("AgentMock.PromptedFunc: method is nil but Agent.Prompted was just called")
+	}
+	callInfo := struct {
+		Conversation string
+	}{
+		Conversation: conversation,
+	}
+	mock.lockPrompted.Lock()
+	mock.calls.Prompted = append(mock.calls.Prompted, callInfo)
+	mock.lockPrompted.Unlock()
+	return mock.PromptedFunc(conversation)
+}
+
+// PromptedCalls gets all the calls that were made to Prompted.
+// Check the length with:
+//
+//	len(mockedAgent.PromptedCalls())
+func (mock *AgentMock) PromptedCalls() []struct {
+	Conversation string
+} {
+	var calls []struct {
+		Conversation string
+	}
+	mock.lockPrompted.RLock()
+	calls = mock.calls.Prompted
+	mock.lockPrompted.RUnlock()
 	return calls
 }
 

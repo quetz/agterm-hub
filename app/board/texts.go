@@ -3,6 +3,7 @@ package board
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	log "github.com/go-pkgz/lgr"
@@ -22,6 +23,7 @@ const (
 	errUnseen     = store.RefusedError("It said something that is not on the page yet. Press again once you see it")
 	errReviewOpen = store.RefusedError("A review page waits for you there")
 	errOtherAgent = store.RefusedError("Its other agent waits for you there")
+	errPanelOpen  = store.RefusedError("A panel open in its session waits for you there")
 	reportShown   = 300 // how much of a result the supervisor gets with a text typed at its task
 )
 
@@ -224,11 +226,20 @@ func (w *Window) unseen(ctx context.Context, t store.Task, l *look) error {
 func (w *Window) uncovered(ctx context.Context, t store.Task, l *look) error {
 	w.hold(ctx, t.Session, l)
 	s := l.sessions[t.Session]
-	if first := w.firstReview(ctx, s); first != nil && (t.Need == 0 || !first.Aside()) {
+	panel := false
+	if s != nil {
+		// the row is from the last round, and the panel can have closed since
+		_, open := s.OpenProgram()
+		panel = open && slices.ContainsFunc(w.rows, func(r *Row) bool { return r.ID == t.ID && r.Panel })
+	}
+	if first := w.firstReview(ctx, s); first != nil && (t.Need == 0 && !panel || !first.Aside()) {
 		return errReviewOpen
 	}
 	if s != nil && t.Need > 0 && s.Status == statusBlocked && s.StatusPane == right {
 		return errOtherAgent
+	}
+	if t.Need > 0 && panel {
+		return errPanelOpen
 	}
 	return nil
 }

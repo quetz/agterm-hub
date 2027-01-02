@@ -107,4 +107,5 @@ func (missing) Pending(string) (Pending, bool)    { return Pending{}, false }
 func (missing) Answer(string, []Answer) error     { return ErrNotHeld }
 func (missing) Drop(string)                       {}
 func (missing) Permissions(string) []Permission   { return nil }
+func (missing) Prompted(string) float64           { return 0 }
 func (missing) Status(string) string              { return "" }
