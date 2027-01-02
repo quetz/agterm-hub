@@ -43,7 +43,7 @@ func TestWindow_ASessionAddsItself(t *testing.T) {
 
 		by.Conversation = ""
 		_, _, err = b.Add(b.ctx(), Adding{Title: "x", Caller: by, Agent: "claude"})
-		assert.EqualError(t, err, "Only the agent in the left pane can add its own session")
+		assert.EqualError(t, err, "Only Claude Code in the left pane can add its own session")
 	})
 }
 
@@ -110,6 +110,50 @@ func TestWindow_ASessionThatAddsItselfKeepsItsAgent(t *testing.T) {
 		task := b.taskAt(1)
 		assert.Equal(t, []string{"robot", "robot/side"}, []string{task.Agent, task.Conversation})
 	})
+}
+
+// regression: a session added again before agterm named its program got a second task
+func TestWindow_ASessionWhoseProgramIsNotKnownYetKeepsItsTask(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name, agent, conversation, shell string
+		pane                             bool
+		want                             []string
+	}{
+		{"claude", "claude", "C9", "", true, []string{"claude", "C9"}},
+		{"another agent", "robot", "robot/side", "", true, []string{"robot", "robot/side"}},
+		{"its agent ended", "robot", "robot/side", "zsh", true, []string{"claude", ""}},
+		{"no conversation", "robot", "", "", true, []string{"claude", ""}},
+		{"no pane", "robot", "robot/side", "", false, []string{"claude", ""}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			inWindow(t, func(b *bench) {
+				id := b.app.AddSession(agtermtest.Session{Name: "side", Cwd: b.project, Left: agtermtest.Pane{Foreground: []string{tt.agent}}})
+				map[string]map[string]string{"claude": b.talks, "robot": b.robots}[tt.agent][b.pane(id)] = tt.conversation
+				a := Adding{Title: "x", Session: id}
+				_, _, err := b.Add(b.ctx(), a)
+				require.NoError(t, err)
+				l, err := b.read(b.ctx())
+				require.NoError(t, err)
+				s := l.sessions[id]
+				s.Foreground, s.LeftShell = nil, tt.shell
+				if !tt.pane {
+					s.Surfaces = nil
+				}
+				j, err := b.joining(b.ctx(), a, s, l)
+				require.NoError(t, err)
+				assert.Equal(t, tt.want, []string{j.Task.Agent, j.Task.Conversation})
+				if tt.want[1] == "" {
+					return
+				}
+				task, isNew, err := b.Store.Join(b.ctx(), j)
+				require.NoError(t, err)
+				assert.False(t, isNew)
+				assert.Equal(t, int64(1), task.ID)
+				assert.Equal(t, tt.want, []string{task.Agent, task.Conversation})
+			})
+		})
+	}
 }
 
 func TestWindow_AnAddedSessionIsBriefedForTheAgentThatComes(t *testing.T) {

@@ -35,7 +35,6 @@ type claude struct {
 	blocks    time.Time // when its prompt blocks itself, by the first screen that counts down
 }
 
-// the hooks of the plugin, by the names in its hooks.json
 const (
 	hookSessionStart = "session-start"
 	hookWait         = "wait"

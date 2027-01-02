@@ -105,7 +105,7 @@ func New(cfg *config.Config, hub string) *Words {
 	return &Words{cfg: cfg, hub: hub, told: &told{of: map[string]string{}}}
 }
 
-// For is the same texts as this agent reads them: its commands name it, and what only it has to know stands at their end.
+// For prepares texts with the commands and instructions for this agent.
 func (w *Words) For(a agent.Agent) *Words {
 	res := *w
 	res.to = a

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
@@ -14,6 +15,7 @@ func TestSessions_StartsTheAgentOfTheRightPaneAfresh(t *testing.T) {
 	plain := config.Settings{Claude: []string{"work", "claude2"}, Codex: "codex2 --fast", Agy: "agy"}
 	wrapped := config.Settings{Claude: []string{"claude"}, SupervisorCommand: "work claude", Codex: "work codex", Agy: "work agy"}
 	optional := config.Settings{Claude: []string{"claude"}, SupervisorCommand: "work claude", Codex: "work codex --fast", Agy: "work agy --fast"}
+	roles := config.Settings{Claude: []string{"claude"}, SupervisorCommand: "env ROLE=claude work", Codex: "env ROLE=codex work", Agy: "agy"}
 	script := config.Settings{Claude: []string{"claude"}, Codex: "/opt/tools/codex-session.py", Agy: "agy"}
 	for _, tt := range []struct {
 		name  string
@@ -33,6 +35,9 @@ func TestSessions_StartsTheAgentOfTheRightPaneAfresh(t *testing.T) {
 		{"codex with another option", optional, []string{"work", "codex", "--other"}, "work codex --fast"},
 		{"codex in a framework of python", script, []string{"/opt/Python.app/Contents/MacOS/Python", "/opt/tools/codex-session.py", "resume", "x"}, "/opt/tools/codex-session.py"},
 		{"codex in a python of a version", script, []string{"/usr/bin/python3.13", "/opt/tools/codex-session.py"}, "/opt/tools/codex-session.py"},
+		{"codex that only its environment tells", roles, []string{"work"}, "env ROLE=codex work"},
+		{"codex after an option", wrapped, []string{"work", "-v", "codex"}, "work codex"},
+		{"a prompt after an option", wrapped, []string{"work", "-v", "claude", "codex"}, ""},
 		{"the command of the supervisor", wrapped, []string{"work", "claude", "codex"}, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -41,4 +46,16 @@ func TestSessions_StartsTheAgentOfTheRightPaneAfresh(t *testing.T) {
 			assert.Equal(t, tt.want, s.peer(agterm.Session{SplitForeground: tt.right}))
 		})
 	}
+}
+
+func TestSessions_TheAgentOfTheRightPaneIsToldByItsPane(t *testing.T) {
+	settings := fixed("claude", "claude2")
+	a := anAgent(settings)
+	s := New(Params{Agents: agent.NewRegistry(a), Home: "/home/user", Settings: settings})
+	right := []string{"sh", "/opt/claude2", "--resume", "x"}
+	s.peer(agterm.Session{Foreground: []string{"claude"}, SplitForeground: right,
+		Surfaces: []agterm.Surface{{PaneID: "P1", Kind: agterm.Left}, {PaneID: "P2", Kind: agterm.Right}}})
+	require.Len(t, a.AgainCalls(), 1)
+	assert.Equal(t, "P2", a.AgainCalls()[0].Pane)
+	assert.Equal(t, right, a.AgainCalls()[0].Args)
 }

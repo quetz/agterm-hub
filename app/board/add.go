@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 
+	"github.com/umputun/agterm-hub/app/agent"
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/store"
 )
@@ -75,11 +76,11 @@ func (w *Window) joining(ctx context.Context, a Adding, s *agterm.Session, l *lo
 	}
 	// a session made a moment ago, or while the display sleeps, has no pane yet
 	pane := s.PaneID(left)
-	with, conversation := w.connected(s, left)
+	with, conversation := w.joins(s)
 	own := s.ID == a.Caller.Session
 	if own {
 		if conversation = a.Caller.Conversation; conversation == "" || a.Caller.Pane != pane {
-			return store.Joining{}, refuse("Only the agent in the left pane can add its own session")
+			return store.Joining{}, refuse("Only Claude Code in the left pane can add its own session")
 		}
 		if err := w.speaksFor(ctx, a.Agent, a.Caller); err != nil {
 			return store.Joining{}, err
@@ -123,13 +124,22 @@ func (w *Window) joining(ctx context.Context, a Adding, s *agterm.Session, l *lo
 	return j, err
 }
 
+// joins is the agent in the left pane of a session that is added, with its conversation, nil and "" for none. After a start
+// of agterm a pane has its conversation before its program, and without that the session would get a second task.
+func (w *Window) joins(s *agterm.Session) (agent.Agent, string) {
+	if pane := s.PaneID(left); pane != "" && len(s.Program(left)) == 0 && s.Shell(left) == "" {
+		return w.Agents.In(pane)
+	}
+	return w.connected(s, left)
+}
+
 // rebrief asks another agent for the same as the brief that waits. A program can have the name that stands for a person,
 // so the source alone does not tell what that was.
-func (w *Window) rebrief(t store.Task, agent, waiting string) string {
+func (w *Window) rebrief(t store.Task, name, waiting string) string {
 	if t.Source != sourceHere || waiting == w.wordsFor(t.Agent).Joined() {
-		return w.wordsFor(agent).Joined()
+		return w.wordsFor(name).Joined()
 	}
-	return w.wordsFor(agent).Followed()
+	return w.wordsFor(name).Followed()
 }
 
 // Asks is the number and the words of the question the calling conversation's task has open, "" with none.

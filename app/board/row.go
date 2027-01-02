@@ -666,12 +666,12 @@ func (w *Window) askedRow(ctx context.Context, t store.Task, s found, r *Row) {
 func (w *Window) promptIn(t store.Task, s *agterm.Session, slot string) screen.Look {
 	a, conversation := w.connected(s, slot)
 	res := w.lookAt(t, s, slot, conversation)
-	res.Commands = commandsOf(a, conversation)
+	res.Commands = w.commandsOf(a, conversation)
 	return res
 }
 
 // commandsOf are those that wait for a permission in a conversation, none without an agent.
-func commandsOf(a agent.Agent, conversation string) []screen.Command {
+func (w *Window) commandsOf(a agent.Agent, conversation string) []screen.Command {
 	if a == nil {
 		return nil
 	}

@@ -15,7 +15,7 @@ One program. It is the server, and with other arguments the command that session
 | `app/summary` | short texts a headless Claude writes for a card |
 | `app/web` | the HTTP server, the page |
 | `app/agterm` | the client of agterm's control socket; `agtermtest` is the stand-in for tests |
-| `app/agent` | what the hub wants of a coding agent, whichever it is: the `Agent` interface and its types. No logic |
+| `app/agent` | what the hub wants of a coding agent, whichever it is: the `Agent` interface, its types, and the `Registry` that looks up the agents. No logic of a particular agent |
 | `app/claude` | Claude Code as an `agent.Agent`: its commands, its first screens, what is added to its prompts |
 | `app/claude/internal/transcript` | reads the logs Claude Code writes |
 | `app/claude/internal/hooks` | what the hooks of its sessions report, mail to a session, questions held for the page, reviews stopped beside a question |
@@ -26,7 +26,7 @@ One program. It is the server, and with other arguments the command that session
 | `app/ctl` | the Unix socket the commands and the hooks use |
 | `app/updates` | looks for a newer release and installs it with Homebrew |
 | `app/hub` | the running server that holds all windows and puts the other packages together |
-| `app/setup` | plans, writes, checks and removes what the hub needs in agterm, the skills, and what each `setup.Agent` asks for. It names no agent |
+| `app/setup` | plans, writes, checks and removes what the hub needs in agterm, the skills, and what each `setup.Agent` asks for. The only agents it names are Codex and Antigravity, for the folders of their skills |
 
 ## Rules
 
@@ -35,8 +35,9 @@ One program. It is the server, and with other arguments the command that session
   that they define and the local packages fulfil. `forge` is the exception for `gh`, `glab` and `git`.
 - **Interfaces stand where they are used**, never beside the type that fulfils them. `agent.Agent` is the
   exception: several packages use it whole, so it has a package of its own. It says what the hub wants and never how an
-  agent does it: no path of a log, no config folder, no key of a hook. Only `app/hub` names the package that fulfils it,
-  and nobody else can import the packages under its `internal`.
+  agent does it: no config folder, no key of a hook. `Record` gives the path of the log of a conversation, or "" for
+  none, and how that is found is known to the agent alone. `app/hub` puts the agents together. Beside it only
+  `app/claude/plugin` imports `app/claude`, for its name. What is under `app/claude/internal` stays inside `app/claude`.
 - **The types of the record** (`store.Task`, `store.Entry` and so on) are used everywhere. No package has a copy of them.
 - **No call to agterm, a program or the network inside a write transaction.**
 - **agterm's tree is read once a round.** One read holds the thread that draws its windows for about 50 ms.

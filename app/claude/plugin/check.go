@@ -106,7 +106,7 @@ func (p *Plugin) checks(ctx context.Context) (files, accounts []setup.Check, err
 	return append([]setup.Check{all}, files...), accounts, nil
 }
 
-// look is what checkPlugin goes by.
+// look is what checkPlugin goes by. run needs the program and the folder alone.
 type look struct {
 	program, dir string // Claude Code and one of its config folders
 	version      string // the one the plugin has to have
@@ -138,7 +138,7 @@ func (p *Plugin) checkPlugin(ctx context.Context, l look) setup.Check {
 	case l.renewed || has.version != l.version:
 		res = warn(title, "older than this program")
 	}
-	run := func(about string, args ...string) { res = res.With(p.run(l.program, l.dir, about, args...)) }
+	run := func(about string, args ...string) { res = res.With(p.run(l, about, args...)) }
 	switch {
 	case !has.market:
 		run(aboutPlugin, "marketplace", "add", p.folder())

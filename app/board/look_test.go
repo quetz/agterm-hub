@@ -198,10 +198,24 @@ func TestWindow_ACommandInTheHomeFolderIsNoOtherOfItsName(t *testing.T) {
 	})
 }
 
+func TestWindow_WhatTheCommandsLeaveOpenGoesByThePane(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		b.set.SupervisorCommand, b.set.Codex = "env ROLE=claude work", "env ROLE=codex work"
+		s := agterm.Session{Foreground: []string{"work"}, SplitForeground: []string{"work"}}
+		assert.Equal(t, screen.Claude, b.agent(&s, left))
+		assert.Equal(t, screen.Codex, b.agent(&s, right))
+
+		b.set.SupervisorCommand, b.set.Codex = "work claude", "work codex"
+		s = agterm.Session{Foreground: []string{"work", "other"}, SplitForeground: []string{"work", "other"}}
+		assert.Equal(t, screen.Claude, b.agent(&s, left))
+		assert.Equal(t, screen.Codex, b.agent(&s, right))
+	})
+}
+
 func TestWindow_OneWrapperStartsSeveralAgents(t *testing.T) {
 	inWindow(t, func(b *bench) {
 		b.set.SupervisorCommand, b.set.Codex, b.set.Agy = "work claude", "work codex --fast", "work agy --fast"
-		for name, want := range map[string]screen.Agent{"claude": screen.Claude, "codex": screen.Codex, "agy": screen.Agy, "other": ""} {
+		for name, want := range map[string]screen.Agent{"claude": screen.Claude, "codex": screen.Codex, "agy": screen.Agy} {
 			s := agterm.Session{Foreground: []string{"sh", "/opt/work", name}, SplitForeground: []string{"work", name}}
 			assert.Equal(t, want, b.agent(&s, left), name)
 			assert.Equal(t, want, b.agent(&s, right), name)

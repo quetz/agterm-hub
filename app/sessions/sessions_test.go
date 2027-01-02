@@ -83,7 +83,7 @@ func anAgent(set func() config.Settings) *agentmocks.AgentMock {
 		if len(accounts) == 0 {
 			return config.Account{}, false, errNoCommand
 		}
-		if i := slices.IndexFunc(accounts, func(a config.Account) bool { return config.Fits(a.Line, args, "") > 0 }); i >= 0 {
+		if i := slices.IndexFunc(accounts, func(a config.Account) bool { return config.Fits(a.Line, args, "").Any() }); i >= 0 {
 			return accounts[i], true, nil
 		}
 		return accounts[0], false, nil
@@ -103,7 +103,7 @@ func anAgent(set func() config.Settings) *agentmocks.AgentMock {
 		NameFunc: func() string { return "claude" },
 		RunsFunc: func(args []string) bool {
 			_, ok, _ := find(args)
-			return ok || config.Fits(set().SupervisorCommand, args, "") > 0
+			return (ok || config.Fits(set().SupervisorCommand, args, "").Any()) && set().Beside(args, "", false) == ""
 		},
 		LauncherFunc: func(ctx context.Context, args []string, limits func(context.Context) (agent.Limits, error)) (string, error) {
 			own, _, err := find(args)
@@ -116,7 +116,7 @@ func anAgent(set func() config.Settings) *agentmocks.AgentMock {
 			return own.Line, nil
 		},
 		InsteadFunc: instead,
-		AgainFunc: func(args []string) string {
+		AgainFunc: func(_ string, args []string) string {
 			if own, ok, _ := find(args); ok {
 				return own.Line + " --again"
 			}

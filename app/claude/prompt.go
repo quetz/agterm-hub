@@ -54,7 +54,7 @@ func (a *Agent) SkillUse(text string) (how string, calls bool) {
 }
 
 // definition is the file of the subagent for the chats. A text of the user that has a head of its own keeps that.
-func definition(chats string) string {
+func (a *Agent) definition(chats string) string {
 	if first, _, _ := strings.Cut(chats, "\n"); strings.TrimSpace(first) == "---" {
 		return chats
 	}

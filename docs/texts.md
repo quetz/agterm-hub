@@ -4,6 +4,8 @@ What the hub tells the supervisor and the sessions, “Prompts for the agents”
 same name in the `texts` folder of your settings takes the place of the built-in one. A change counts from the next text
 on; the supervisor reads its rules when it starts.
 
+An agent may append instructions for its role to some prompts, even when you supply your own text.
+
 A text of yours that has an error is left out: the log says why, and the built-in one is used. The three
 `judge-` texts are the exception.
 
@@ -61,7 +63,7 @@ most people never change one.
 | Text | What it is for |
 |---|---|
 | `supervisor.md` | the rules of the supervisor, the agent under the page: its commands, what is work and what is a question |
-| `chat.md` | the subagent that answers the questions of one chat, without the head an agent wants in such a file, which the hub adds |
+| `chat.md` | the subagent that answers questions in one chat. Claude Code keeps your header if you provide one. Otherwise, it adds the default header |
 
 ## A session at work
 

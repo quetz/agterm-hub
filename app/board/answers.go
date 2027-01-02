@@ -50,7 +50,7 @@ func (w *Window) promptOf(ctx context.Context, t store.Task, l *look, slot strin
 		conversation = ""
 	}
 	at := w.lookAt(t, s, slot, conversation)
-	at.Commands = commandsOf(in, conversation)
+	at.Commands = w.commandsOf(in, conversation)
 	res, err := w.readPrompt(ctx, at)
 	if err != nil {
 		return screen.Prompt{}, at, fmt.Errorf("read what it asks: %w", err)
@@ -113,7 +113,7 @@ func (w *Window) answerDialog(ctx context.Context, req Answer) (screen.Result, e
 		return "", errEnded
 	}
 	at := w.lookAt(t, s.Session, left, s.conversation)
-	at.Commands = commandsOf(s.agent, t.Conversation)
+	at.Commands = w.commandsOf(s.agent, t.Conversation)
 	// typing an answer and seeing it taken lasts seconds, and holds up no round
 	if req.Choice != nil {
 		return w.Dialogs.Permit(ctx, at, req.Key, *req.Choice) //nolint:wrapcheck // words for the user

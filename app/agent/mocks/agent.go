@@ -19,7 +19,7 @@ import (
 //			AddPromptFunc: func(role agent.Role) string {
 //				panic("mock out the AddPrompt method")
 //			},
-//			AgainFunc: func(args []string) string {
+//			AgainFunc: func(pane string, args []string) string {
 //				panic("mock out the Again method")
 //			},
 //			AnswerFunc: func(id string, answers []agent.Answer) error {
@@ -117,7 +117,7 @@ type AgentMock struct {
 	AddPromptFunc func(role agent.Role) string
 
 	// AgainFunc mocks the Again method.
-	AgainFunc func(args []string) string
+	AgainFunc func(pane string, args []string) string
 
 	// AnswerFunc mocks the Answer method.
 	AnswerFunc func(id string, answers []agent.Answer) error
@@ -212,6 +212,8 @@ type AgentMock struct {
 		}
 		// Again holds details about calls to the Again method.
 		Again []struct {
+			// Pane is the pane argument value.
+			Pane string
 			// Args is the args argument value.
 			Args []string
 		}
@@ -445,19 +447,21 @@ func (mock *AgentMock) AddPromptCalls() []struct {
 }
 
 // Again calls AgainFunc.
-func (mock *AgentMock) Again(args []string) string {
+func (mock *AgentMock) Again(pane string, args []string) string {
 	if mock.AgainFunc == nil {
 		panic("AgentMock.AgainFunc: method is nil but Agent.Again was just called")
 	}
 	callInfo := struct {
+		Pane string
 		Args []string
 	}{
+		Pane: pane,
 		Args: args,
 	}
 	mock.lockAgain.Lock()
 	mock.calls.Again = append(mock.calls.Again, callInfo)
 	mock.lockAgain.Unlock()
-	return mock.AgainFunc(args)
+	return mock.AgainFunc(pane, args)
 }
 
 // AgainCalls gets all the calls that were made to Again.
@@ -465,9 +469,11 @@ func (mock *AgentMock) Again(args []string) string {
 //
 //	len(mockedAgent.AgainCalls())
 func (mock *AgentMock) AgainCalls() []struct {
+	Pane string
 	Args []string
 } {
 	var calls []struct {
+		Pane string
 		Args []string
 	}
 	mock.lockAgain.RLock()

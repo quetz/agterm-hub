@@ -63,37 +63,39 @@ func (a *Agent) Interactive(entrypoint string) bool { return entrypoint == "cli"
 // Runs tells whether a process is claude, one of the commands of the settings, or that of the supervisor alone.
 func (a *Agent) Runs(args []string) bool {
 	set := a.p.Settings()
-	if _, _, ok := a.known(set, args); ok {
+	if _, ok := a.known(set, args); ok {
 		return true
 	}
-	return config.Fits(set.SupervisorCommand, args, a.p.Home) > 0 && set.Beside(args, a.p.Home) == ""
+	return config.Fits(set.SupervisorCommand, args, a.p.Home).Any() && set.Beside(args, a.p.Home, false) == ""
 }
 
-// known finds the account whose command fits a process best, the first one of several. sure is false when another command
-// fits as well. A plain claude can be the program behind any of them, and counts as the first when it fits none.
-func (a *Agent) known(set config.Settings, args []string) (own config.Account, sure, ok bool) {
-	accounts, best := set.Accounts(a.p.Home), 0
-	for _, other := range accounts {
-		switch n := config.Fits(other.Line, args, a.p.Home); {
-		case n > best:
-			own, best, sure = other, n, true
-		case n > 0 && n == best && other.Line != own.Line:
-			sure = false
+// known finds the accounts whose command fits a process best, in the order of the settings. A plain claude can be the
+// program behind any of them, so all count when it fits none. ok is false for a process that is none of them, as is one
+// with the word of the supervisor where the accounts have others.
+func (a *Agent) known(set config.Settings, args []string) (accounts []config.Account, ok bool) {
+	all, best := set.Accounts(a.p.Home), config.Fit{}
+	for _, own := range all {
+		fit := config.Fits(own.Line, args, a.p.Home)
+		if fit.Compare(best) > 0 {
+			accounts, best = nil, fit
+		}
+		if fit.Any() && fit == best {
+			accounts = append(accounts, own)
 		}
 	}
-	if best == 0 {
+	if best.Other() && config.Fits(set.SupervisorCommand, args, a.p.Home).Compare(best) > 0 {
+		return nil, false
+	}
+	if !best.Any() {
 		if config.Program(args) != Name {
-			return config.Account{}, false, false
+			return nil, false
 		}
-		if len(accounts) > 0 {
-			own = accounts[0]
-		}
-		sure = true
+		accounts = all
 	}
-	if set.Beside(args, a.p.Home) != "" {
-		return config.Account{}, false, false
+	if set.Beside(args, a.p.Home, false) != "" {
+		return nil, false
 	}
-	return own, sure, true
+	return accounts, true
 }
 
 // Launcher is the account of the process beside the new work, else the first one. Once the week of that is full, it is the
@@ -104,9 +106,9 @@ func (a *Agent) Launcher(ctx context.Context, args []string, limits func(ctx con
 	if len(accounts) == 0 {
 		return "", errNoCommand
 	}
-	own, _, ok := a.known(set, args)
-	if !ok {
-		own = accounts[0]
+	own := accounts[0]
+	if fit, ok := a.known(set, args); ok {
+		own = fit[0]
 	}
 	if limits == nil || len(accounts) == 1 {
 		return own.Line, nil
@@ -143,11 +145,21 @@ func (a *Agent) Instead(l agent.Limits) map[string]string {
 	return res
 }
 
-// Again starts the same account anew. One that could be of another account is not started, since it would go on with that.
-func (a *Agent) Again(args []string) string {
-	own, sure, ok := a.known(a.p.Settings(), args)
-	if !ok || !sure || own.Line == "" {
+// Again starts the same account anew. What the process says of it counts first, since the hooks can still tell of the one
+// before it in the pane. The conversation decides what that leaves open, and else the first account does.
+func (a *Agent) Again(pane string, args []string) string {
+	set := a.p.Settings()
+	accounts, ok := a.known(set, args)
+	if !ok || len(accounts) == 0 {
 		return ""
+	}
+	// a command that fits no better than the bare name says nothing, as each of them can end up as a plain claude
+	if config.Fits(accounts[0].Line, args, a.p.Home).Compare(config.Fits(Name, args, a.p.Home)) <= 0 {
+		accounts = append(accounts, set.Accounts(a.p.Home)...)
+	}
+	own, lines := accounts[0], a.Launchers(a.Conversation(pane))
+	if i := slices.IndexFunc(accounts, func(other config.Account) bool { return slices.Contains(lines, other.Line) }); i >= 0 {
+		own = accounts[i]
 	}
 	return a.Command(agent.Launch{Launcher: own.Line})
 }
@@ -180,7 +192,7 @@ func (a *Agent) Supervisor(had string, b agent.Brief) (agent.Supervisor, error) 
 	if err != nil {
 		return agent.Supervisor{}, fmt.Errorf("make the settings of the supervisor: %w", err)
 	}
-	return agent.Supervisor{Command: a.supervise(line), Files: map[string]string{"CLAUDE.md": b.Rules, ".claude/agents/chat.md": definition(b.Chats),
+	return agent.Supervisor{Command: a.supervise(line), Files: map[string]string{"CLAUDE.md": b.Rules, ".claude/agents/chat.md": a.definition(b.Chats),
 		".claude/settings.json": string(settings) + "\n"}}, nil
 }
 

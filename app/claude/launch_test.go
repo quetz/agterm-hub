@@ -2,6 +2,7 @@ package claude
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -114,7 +115,7 @@ func TestAgent_KnowsTheAccountOfAProgram(t *testing.T) {
 			start, err := a.Launcher(t.Context(), tt.args, nil)
 			require.NoError(t, err)
 			assert.Equal(t, tt.start, start)
-			assert.Equal(t, tt.again, a.Again(tt.args))
+			assert.Equal(t, tt.again, a.Again("", tt.args))
 		})
 	}
 }
@@ -122,6 +123,7 @@ func TestAgent_KnowsTheAccountOfAProgram(t *testing.T) {
 func TestAgent_TellsTheAccountsOfOneProgramApart(t *testing.T) {
 	wrapped := config.Settings{Claude: []string{"claude", "work one=/a", "work two=/b"}, SupervisorCommand: "work boss", Codex: "work codex", PermissionMode: "own"}
 	bare := config.Settings{Claude: []string{"work"}, Codex: "work codex", PermissionMode: "own"}
+	plain := config.Settings{Claude: []string{"claude", "work"}, SupervisorCommand: "work --model opus", PermissionMode: "own"}
 	folders := config.Settings{Claude: []string{"/opt/a/claude=/a", "~/b/claude --fast = /b"}, PermissionMode: "own"}
 	home := config.Settings{Claude: []string{"~/bin/claude=/a", "/opt/bin/claude=/b"}, PermissionMode: "own"}
 	options := config.Settings{Claude: []string{"work --account a=/a", "work --account b=/b"}, PermissionMode: "own"}
@@ -136,14 +138,15 @@ func TestAgent_TellsTheAccountsOfOneProgramApart(t *testing.T) {
 		{"the second of a wrapper", wrapped, []string{"/bin/sh", "/opt/work", "two", "--resume", "x"}, true, "work two", "work two"},
 		{"codex behind it", wrapped, []string{"work", "codex"}, false, "claude", ""},
 		{"the supervisor behind it", wrapped, []string{"work", "boss"}, true, "claude", ""},
-		{"something else behind it", wrapped, []string{"work", "other"}, false, "claude", ""},
+		{"something else behind it", wrapped, []string{"work", "other"}, true, "work one", "work one"},
+		{"the supervisor with another option", plain, []string{"work", "--model", "opus"}, true, "work", "work"},
 		{"codex behind an account", bare, []string{"work", "codex"}, false, "work", ""},
 		{"one name in two folders", folders, []string{"node", "/home/user/b/claude"}, true, "~/b/claude --fast", "~/b/claude --fast"},
 		{"the same path outside of the home folder", home, []string{"/opt/bin/claude"}, true, "/opt/bin/claude", "/opt/bin/claude"},
 		{"the one in the home folder", home, []string{"/home/user/bin/claude"}, true, "~/bin/claude", "~/bin/claude"},
 		{"the second by its option", options, []string{"work", "--account", "b"}, true, "work --account b", "work --account b"},
-		{"an account nobody knows", options, []string{"work", "--account", "c"}, true, "work --account a", ""},
-		{"two that differ in their environment", env, []string{"claude"}, true, "A=1 claude", ""},
+		{"an account nobody knows", options, []string{"work", "--account", "c"}, true, "work --account a", "work --account a"},
+		{"two that differ in their environment", env, []string{"claude"}, true, "A=1 claude", "A=1 claude"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			a := with(tt.set)
@@ -151,7 +154,45 @@ func TestAgent_TellsTheAccountsOfOneProgramApart(t *testing.T) {
 			start, err := a.Launcher(t.Context(), tt.args, nil)
 			require.NoError(t, err)
 			assert.Equal(t, tt.start, start)
-			assert.Equal(t, tt.again, a.Again(tt.args))
+			assert.Equal(t, tt.again, a.Again("", tt.args))
+		})
+	}
+}
+
+func TestAgent_StartsTheAccountOfThePaneAgain(t *testing.T) {
+	home := t.TempDir()
+	first, second := logOf(t, filepath.Join(home, ".claude"), "first", said), logOf(t, filepath.Join(home, ".claude2"), "second", said)
+	logs := map[string]string{"first": first, "second": second, "gone": filepath.Join(filepath.Dir(second), "gone.jsonl")}
+	const env = "CLAUDE_CONFIG_DIR=~/.claude2 claude"
+	unnamed, named := []string{"claude", env}, []string{"claude", env + "=~/.claude2"}
+	wrapped := []string{"claude", "work one=~/.claude", "work two=~/.claude2"}
+	paths := []string{"/opt/a/claude", "/opt/b/claude=~/.claude2"}
+	for _, tt := range []struct {
+		name     string
+		accounts []string
+		pane     string
+		args     []string
+		want     string
+	}{
+		{"the first of two with no folder", unnamed, "P-first", []string{"claude"}, "claude"},
+		{"the second of them", unnamed, "P-second", []string{"claude"}, "claude"},
+		{"the first with its folder", named, "P-first", []string{"claude", "--resume", "first"}, "claude"},
+		{"the second with its folder", named, "P-second", []string{"claude", "--resume", "second"}, env},
+		{"a log that is gone", named, "P-gone", []string{"claude"}, "claude"},
+		{"a pane nobody knows", named, "P-other", []string{"claude"}, "claude"},
+		{"the program behind a wrapper", []string{"claude", "work=~/.claude2"}, "P-second", []string{"/usr/local/bin/claude"}, "work"},
+		{"a wrapper after another", wrapped, "P-first", []string{"work", "two"}, "work two"},
+		{"a path after another", paths, "P-second", []string{"/opt/a/claude"}, "/opt/a/claude"},
+		{"an argument after another", []string{"claude --fast", "claude2=~/.claude2"}, "P-second", []string{"claude", "--fast"}, "claude --fast"},
+		{"codex after a claude", wrapped, "P-second", []string{"work", "codex"}, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			set := config.Settings{Claude: tt.accounts, Codex: "work codex", PermissionMode: "plan"}
+			a := told(t, Params{Settings: func() config.Settings { return set }, Home: home}, logs, "")
+			if tt.want != "" {
+				tt.want += " --permission-mode plan"
+			}
+			assert.Equal(t, tt.want, a.Again(tt.pane, tt.args))
 		})
 	}
 }

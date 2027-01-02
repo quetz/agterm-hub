@@ -14,20 +14,12 @@ import (
 // Typing tells whether the input box of an agent in the session holds a text of the user that was not sent. Each pane is
 // read as that of the agent in it. One that nobody knows can be a wrapper around any of them, and is read too.
 func (s *Sessions) Typing(ctx context.Context, at Place, node agterm.Session) (bool, error) {
-	set := s.p.Settings()
 	box := screen.New(Terminal(s.at(at)), nil, "")
 	for _, slot := range []string{agterm.Left, agterm.Right} {
-		args := node.Program(slot)
-		if config.Program(args) == "" {
+		if config.Program(node.Program(slot)) == "" {
 			continue
 		}
-		kind := screen.Claude
-		if other := set.Beside(args, s.p.Home); other != "" {
-			kind = screen.Named(other)
-		} else if a := s.p.Agents.Running(args); a != nil {
-			kind = screen.Named(a.Name())
-		}
-		typed, err := box.Typing(ctx, screen.Pane{Window: at.Window, Session: node.ID, Slot: slot, ID: node.PaneID(slot)}, kind)
+		typed, err := box.Typing(ctx, screen.Pane{Window: at.Window, Session: node.ID, Slot: slot, ID: node.PaneID(slot)}, s.kind(node, slot))
 		if err != nil {
 			return false, fmt.Errorf("look for a text in the session: %w", err)
 		}
@@ -36,6 +28,18 @@ func (s *Sessions) Typing(ctx context.Context, at Place, node agterm.Session) (b
 		}
 	}
 	return false, nil
+}
+
+// kind is the agent in a pane as its screen is read, Claude Code for a program that nobody knows.
+func (s *Sessions) kind(node agterm.Session, slot string) screen.Agent {
+	args := node.Program(slot)
+	if other := s.p.Settings().Beside(args, s.p.Home, slot == agterm.Right); other != "" {
+		return screen.Named(other)
+	}
+	if a := s.p.Agents.Running(args); a != nil {
+		return screen.Named(a.Name())
+	}
+	return screen.Claude
 }
 
 // Trust tells whether the agent of a session, by its name, asks whether to trust its folder.

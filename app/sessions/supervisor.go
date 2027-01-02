@@ -47,10 +47,12 @@ func (c *Center) outdated(node agterm.Session) bool {
 		return false
 	}
 	want, err := c.setup()
-	return err == nil && (!known || !same(had, want))
+	return err == nil && (!known || !c.same(had, want))
 }
 
-func same(a, b agent.Supervisor) bool { return a.Command == b.Command && maps.Equal(a.Files, b.Files) }
+func (c *Center) same(a, b agent.Supervisor) bool {
+	return a.Command == b.Command && maps.Equal(a.Files, b.Files)
+}
 
 // had is what the present supervisor was started with, false when nobody knows.
 func (c *Center) had() (agent.Supervisor, bool) {
@@ -71,7 +73,7 @@ func (c *Center) runs(had agent.Supervisor, node agterm.Session) bool {
 	// Codex or agy can have the same program, and then the command that fits better counts
 	set, home := c.sessions.p.Settings(), c.sessions.p.Home
 	set.SupervisorCommand = had.Command
-	return config.Fits(had.Command, args, home) > 0 && set.Beside(args, home) == ""
+	return config.Fits(had.Command, args, home).Any() && set.Beside(args, home, false) == ""
 }
 
 // replace starts the supervisor. Without an error the pane has a new one that is ready, or still the old one.

@@ -11,14 +11,14 @@ import (
 // than works in the left pane.
 func (s *Sessions) peer(node agterm.Session) string {
 	set, args := s.p.Settings(), node.Program(agterm.Right)
-	switch set.Beside(args, s.p.Home) {
+	switch set.Beside(args, s.p.Home, true) {
 	case "codex":
 		return set.Codex
 	case "agy":
 		return set.Agy
 	}
 	if a := s.p.Agents.Running(args); a != nil {
-		return a.Again(args)
+		return a.Again(node.PaneID(agterm.Right), args)
 	}
 	return ""
 }

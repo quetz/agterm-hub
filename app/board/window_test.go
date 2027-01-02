@@ -153,7 +153,6 @@ func (b *bench) skillsOf(conversations ...string) ([]agent.Skill, error) {
 	return nil, nil
 }
 
-// anAgent runs as a program of its name and has these conversations by pane.
 func (b *bench) anAgent(name string, talks map[string]string) *agentmocks.AgentMock {
 	talk := func(pane string) string {
 		b.mu.Lock()
@@ -187,8 +186,8 @@ func (b *bench) stub() {
 	b.coder = b.anAgent("claude", b.talks)
 	b.coder.RecordFunc = func(conversation string) string { return "/logs/" + conversation + ".jsonl" }
 	b.coder.RunsFunc = func(args []string) bool {
-		return config.Fits(b.set.SupervisorCommand, args, b.Home) > 0 || config.Program(args) == "claude" ||
-			slices.ContainsFunc(b.set.Accounts(""), func(a config.Account) bool { return config.Fits(a.Line, args, b.Home) > 0 })
+		return config.Fits(b.set.SupervisorCommand, args, b.Home).Any() || config.Program(args) == "claude" ||
+			slices.ContainsFunc(b.set.Accounts(""), func(a config.Account) bool { return config.Fits(a.Line, args, b.Home).Any() })
 	}
 	b.robot = b.anAgent("robot", b.robots)
 	b.dialogs = &mocks.DialogsMock{

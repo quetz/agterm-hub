@@ -30,7 +30,6 @@ func made(t *testing.T) (*Words, *config.Config) {
 	return New(cfg, hub), cfg
 }
 
-// reader is an agent that calls its skills with a !.
 func reader(name string) *mocks.AgentMock {
 	return &mocks.AgentMock{NameFunc: func() string { return name },
 		AddPromptFunc: func(role agent.Role) string { return fmt.Sprintf("only %s, role %d", name, role) },

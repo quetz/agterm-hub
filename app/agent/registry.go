@@ -81,7 +81,7 @@ func (missing) Command(Launch) string { return "" }
 func (m missing) Launcher(context.Context, []string, func(context.Context) (Limits, error)) (string, error) {
 	return "", m.err()
 }
-func (missing) Again([]string) string            { return "" }
+func (missing) Again(string, []string) string    { return "" }
 func (missing) Instead(Limits) map[string]string { return nil }
 func (m missing) Supervisor(string, Brief) (Supervisor, error) {
 	return Supervisor{}, m.err()

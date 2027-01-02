@@ -39,7 +39,7 @@ var texts = []Text{
 	{Name: "texts/autopilot-on.md", Group: textsYours, With: "autopilot-seconds", Title: "Autopilot goes on", About: "what a session is told when its task goes on autopilot, such as `/my-skill`. Empty: nothing"},
 	{Name: "texts/autopilot-off.md", Group: textsYours, With: "autopilot-seconds", Title: "Autopilot goes off", About: "what it is told when autopilot ends or you step in, if it got the text above. Empty: nothing"},
 	{Name: "texts/supervisor.md", Group: textsSupervisor, About: "the rules of the supervisor, the agent under the page: its commands, what is work and what is a question"},
-	{Name: "texts/chat.md", Group: textsSupervisor, About: "the subagent that answers the questions of one chat, without the head an agent wants in such a file, which the hub adds"},
+	{Name: "texts/chat.md", Group: textsSupervisor, About: "the subagent that answers questions in one chat. Claude Code keeps your header if you provide one. Otherwise, it adds the default header"},
 	{Name: "texts/report.md", Group: textsWork, About: "a new task: the commands that say where it stands, how to ask, how to finish"},
 	{Name: "texts/followed.md", Group: textsWork, About: "a session that was at work already and was added to the page"},
 	{Name: "texts/joined.md", Group: textsWork, About: "a session another program opened and added: it is asked for its result alone"},

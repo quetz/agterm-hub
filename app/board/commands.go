@@ -144,7 +144,7 @@ func (w *Window) isBoss(c Call) bool {
 
 // replaced tells whether another conversation is known to have taken the place of the caller's. While none is known, as
 // before the hooks found a new server, nobody can say so.
-func replaced(a agent.Agent, by store.Caller) bool {
+func (w *Window) replaced(a agent.Agent, by store.Caller) bool {
 	now := a.Conversation(by.Pane)
 	return now != "" && now != by.Conversation
 }
@@ -169,7 +169,7 @@ func (w *Window) speaksFor(ctx context.Context, name string, by store.Caller) er
 			return errWrongCaller
 		}
 	}
-	if by.Conversation != "" && replaced(own, by) {
+	if by.Conversation != "" && w.replaced(own, by) {
 		return errReplaced
 	}
 	by.Window = w.id

@@ -162,11 +162,12 @@ func (p *Plugin) Removal(ctx context.Context) setup.Removal {
 		if p.foreign(has) {
 			continue
 		}
+		l := look{program: program, dir: dir}
 		if has.version != "" {
-			res.Changes = append(res.Changes, p.run(program, dir, "Takes the plugin out of Claude Code.", "uninstall", pluginID))
+			res.Changes = append(res.Changes, p.run(l, "Takes the plugin out of Claude Code.", "uninstall", pluginID))
 		}
 		if has.market {
-			res.Changes = append(res.Changes, p.run(program, dir, "Has Claude Code forget where it was.", "marketplace", "remove", name))
+			res.Changes = append(res.Changes, p.run(l, "Has Claude Code forget where it was.", "marketplace", "remove", name))
 		}
 	}
 	if isFolder(p.folder()) {
@@ -176,8 +177,8 @@ func (p *Plugin) Removal(ctx context.Context) setup.Removal {
 }
 
 // run is a command about plugins in one config folder.
-func (p *Plugin) run(program, dir, about string, args ...string) setup.Change {
-	return setup.Change{Kind: setup.Start, Path: p.path(dir), About: about, Command: command(program, dir, append([]string{"plugin"}, args...)...)}
+func (p *Plugin) run(l look, about string, args ...string) setup.Change {
+	return setup.Change{Kind: setup.Start, Path: p.path(l.dir), About: about, Command: command(l.program, l.dir, append([]string{"plugin"}, args...)...)}
 }
 
 // command runs Claude Code with a config folder, "" for the one it takes by itself. That goes without the variable, also

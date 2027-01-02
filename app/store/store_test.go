@@ -372,7 +372,6 @@ func TestUpgrade_KeepsACopyThatTheProgramBeforeCanRead(t *testing.T) {
 	require.NoError(t, old.Close())
 }
 
-// third is a record of version 3, from before an agent had a name in it.
 func third(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "hub.db")

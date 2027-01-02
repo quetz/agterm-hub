@@ -208,7 +208,6 @@ func (d *desk) control(line string) ([]byte, error) {
 	return nil, nil
 }
 
-// Plan is the plan of a look alone.
 func (d *desk) Plan(ctx context.Context) ([]Change, error) {
 	_, plan, err := d.Inspect(ctx)
 	return plan, err

@@ -98,7 +98,7 @@ func (w *Window) agent(s *agterm.Session, slot string) screen.Agent {
 // hub knows by its dialogs alone.
 func (w *Window) agentIn(s *agterm.Session, slot string) (agent.Agent, screen.Agent) {
 	args := s.Program(slot)
-	if other := w.Settings().Beside(args, w.Home); other != "" {
+	if other := w.Settings().Beside(args, w.Home, slot == right); other != "" {
 		return nil, screen.Named(other)
 	}
 	if a := w.Agents.Running(args); a != nil {

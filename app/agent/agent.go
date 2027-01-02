@@ -53,9 +53,9 @@ type starter interface {
 	// Launcher is what starts new work beside the process of a pane, by its arguments, none for no process. limits is asked
 	// only when it can change the choice, and nil without any.
 	Launcher(ctx context.Context, args []string, limits func(ctx context.Context) (Limits, error)) (string, error)
-	// Again is the command that starts anew what runs with these arguments, "" when that is not this agent, or when they do
-	// not say which of its commands it was.
-	Again(args []string) string
+	// Again is the command that starts anew what runs in a pane with these arguments, "" when that is not this agent. It
+	// begins a new conversation, and the one in the pane only helps to tell which command it was.
+	Again(pane string, args []string) string
 	// Instead is where new work goes for each account that is full, by their names.
 	Instead(l Limits) map[string]string
 	// Supervisor is how to start one that supervises, with its instructions. had is the launcher of the one before.
